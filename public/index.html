@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>屋子</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --panel: #fbf9f4; --ink: #2b2723; --muted: #8a8279; --line: #ddd6ca;
+    --warm: #e8a94a; --wet: #5b84a8; --scene: #efebe3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1d1b19; --panel: #252220; --ink: #ece6dc; --muted: #9a9187; --line: #3a3531; --warm: #f0b55a; --wet: #7fa6c8; --scene: #22201d; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 "Noto Serif SC", "Songti SC", serif; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100vh; }
+  #scene { position: relative; background: var(--scene); }
+  #scene canvas { display: block; width: 100%; height: 100%; }
+  #weather { position: absolute; left: 16px; top: 12px; color: var(--muted); font-size: 13px; }
+  aside { overflow-x: hidden; overflow-wrap: anywhere; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 20px 20px 40px; }
+  h1 { font-size: 22px; margin: 0 0 2px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .status { margin: 14px 0; font-size: 16px; }
+  .status img { width: 100%; border-radius: 4px; margin-top: 8px; }
+  .lamp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line); margin-right: 6px; vertical-align: middle; }
+  .lamp.on { background: var(--warm); box-shadow: 0 0 8px var(--warm); }
+  h2 { font-size: 13px; color: var(--muted); font-weight: normal; margin: 22px 0 6px; letter-spacing: .1em; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  li small { color: var(--muted); display: block; font-size: 12px; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
+  .wet { color: var(--wet); }
+  .ev time { color: var(--muted); font-size: 12px; margin-right: 6px; }
+  .toggle { font-size: 12px; color: var(--muted); cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 0; font: inherit; }
+  #gate { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); }
+  #gate form { display: flex; gap: 8px; }
+  input, select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; }
+  #qi form { display: grid; gap: 8px; }
+  @media (max-width: 760px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; }
+    aside { overflow-x: hidden; overflow-wrap: anywhere; border-left: 0; border-top: 1px solid var(--line); padding: 16px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="gate" hidden>
+  <form><input name="key" type="password" placeholder="房间口令" autocomplete="current-password"><button>推门</button></form>
+</div>
+<main hidden>
+  <div id="scene"><div id="weather"></div></div>
+  <aside>
+    <div id="room"></div>
+    <h2>最近的事 <button class="toggle" id="scope"></button></h2>
+    <ul id="events"></ul>
+    <div id="qi" hidden>
+      <h2>换图（只有 Qi 看得到）</h2>
+      <form>
+        <select name="target"></select>
+        <input type="file" name="file" accept=".stl,.png,.jpg,.jpeg,.webp">
+        <button>换上</button>
+        <small class="sub" id="qimsg"></small>
+      </form>
+    </div>
+  </aside>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+                set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let key = new URLSearchParams(location.search).get('key') ?? store.get('house-key');
+let state, selected = null, allEvents = false;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- 三维 ----------
+const PITCH = 330;
+const host = $('#scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 10, 20000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.48;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(-600, -900, 1400);
+scene.add(sun);
+
+const loader = new STLLoader();
+const geoms = new Map();
+const geom = url => {
+  if (!geoms.has(url)) geoms.set(url, new Promise(ok => loader.load(url, g => { g.computeVertexNormals(); ok(g); }, undefined, () => ok(null))));
+  return geoms.get(url);
+};
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+// 墙壳和门窗用纸白，家具用浅木色，好在同一个角度里分得出来。
+const mat = furniture => new THREE.MeshStandardMaterial({ color: furniture ? 0xcdb391 : 0xece6da, roughness: 0.95 });
+let world = new THREE.Group();
+scene.add(world);
+const pickable = [];
+
+async function build() {
+  const g = new THREE.Group();
+  pickable.length = 0;
+  scene.background = new THREE.Color(css('--scene'));
+  for (const r of Object.values(state.rooms)) {
+    const room = new THREE.Group();
+    room.position.set(r.cell[0] * PITCH, r.cell[1] * PITCH, 0);
+    room.userData.roomId = r.id;
+    const parts = [{ model: r.model }, ...(r.fixtures ?? []), ...(r.locked ? [] : r.furniture)];
+    for (const piece of parts) {
+      if (!piece.model) continue;
+      const gm = await geom(piece.model);
+      if (!gm) continue;
+      const m = mat(r.furniture.includes(piece));
+      if (piece.id && r.lightOn && r.occupant?.at === piece.id) m.emissive = new THREE.Color(css('--warm')).multiplyScalar(0.35);
+      const mesh = new THREE.Mesh(gm, m);
+      mesh.userData.roomId = r.id;
+      room.add(mesh);
+      pickable.push(mesh);
+    }
+    if (r.lightOn) {
+      const lamp = new THREE.PointLight(css('--warm'), 3, 900, 1);
+      lamp.position.set(150, 150, 220);
+      room.add(lamp);
+    }
+    if (r.conditions?.wet) {
+      const puddle = new THREE.Mesh(new THREE.CircleGeometry(60, 32), new THREE.MeshStandardMaterial({ color: css('--wet'), transparent: true, opacity: 0.45 }));
+      puddle.position.set(60, 150, 0.5);
+      room.add(puddle);
+    }
+    g.add(room);
+  }
+  // 地基：一圈虚线，表示这儿答应了一件事，还没兑现。
+  for (const p of Object.values(state.plans).filter(p => p.status === 'open')) {
+    const pts = [[-30, -30], [330, -30], [330, 330], [-30, 330], [-30, -30]].map(([x, y]) => new THREE.Vector3(x + p.cell[0] * PITCH, y + p.cell[1] * PITCH, 1));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: css('--muted'), dashSize: 20, gapSize: 14 }));
+    line.computeLineDistances();
+    g.add(line);
+  }
+  scene.remove(world);
+  world = g;
+  scene.add(world);
+}
+
+function frame() {
+  const box = new THREE.Box3().setFromObject(world);
+  if (box.isEmpty()) return;
+  const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+  controls.target.copy(c);
+  // 从东南高处往下看，墙不挡家具。
+  const d = size / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.1;
+  camera.position.copy(c).add(new THREE.Vector3(0.35, -0.55, 1).normalize().multiplyScalar(d));
+}
+
+function resize() {
+  const { clientWidth: w, clientHeight: h } = host;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(host);
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+let down;
+renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+  const b = renderer.domElement.getBoundingClientRect();
+  ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(pickable)[0];
+  if (hit) { selected = hit.object.userData.roomId; panel(); }
+});
+
+// ---------- 右边 ----------
+const when = t => new Date(t).toLocaleString('zh-CN', { timeZone: state.tz, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function panel() {
+  const r = state.rooms[selected];
+  const el = $('#room');
+  if (!r) { el.innerHTML = ''; return; }
+  if (r.locked) {
+    el.innerHTML = `<h1>${esc(r.name)}</h1><p class="status sub">门锁着。</p>`;
+  } else {
+    const occ = r.occupant;
+    el.innerHTML = `
+      <h1><span class="lamp ${r.lightOn ? 'on' : ''}"></span>${esc(r.name)}</h1>
+      <div class="sub">${r.line ? `接「${esc(r.line)}」 · ` : ''}${r.lightOn ? '灯亮着' : '灯灭着'}${r.private ? ' · 只有 Qi 有钥匙' : ''}</div>
+      <div class="status">${occ && r.lightOn ? `${esc(occ.who)} 在${esc(r.name)}${occ.at ? `，${esc(r.furniture.find(f => f.id === occ.at)?.name ?? occ.at)}旁` : ''}。` : ''}${esc(r.status?.text)}
+        ${r.conditions?.wet ? '<div class="wet">地上有雨漏进来的水。</div>' : ''}
+        ${r.status?.image ? `<img src="${esc(r.status.image)}" alt="">` : ''}</div>
+      ${occ ? `<div class="sub">${esc(occ.who)} 上次进来：${when(occ.since)}</div>` : ''}
+      <h2>家具</h2>
+      <ul>${r.furniture.map(f => `<li>${esc(f.name)}${f.model ? '' : '<span class="tag">等 Qi 画</span>'}<small>${esc(f.origin)}</small></li>`).join('') || '<li class="sub">还没有</li>'}</ul>`;
+  }
+  const evs = state.events.filter(e => allEvents || !e.room || e.room === selected).slice(-30).reverse();
+  $('#scope').textContent = allEvents ? '只看这间' : '看整间屋子';
+  $('#events').innerHTML = evs.map(e => `<li class="ev"><time>${when(e.t)}</time>${e.by !== '屋子' ? esc(e.by) + '：' : ''}${esc(e.text)}</li>`).join('');
+  const open = Object.values(state.plans).filter(p => p.status === 'open');
+  $('#weather').textContent = `此刻${state.weather.now}${open.length ? ` · 裸着的地基：${open.map(p => p.name).join('、')}` : ''}`;
+  qiTargets();
+}
+$('#scope').onclick = () => { allEvents = !allEvents; panel(); };
+
+function qiTargets() {
+  $('#qi').hidden = state.who !== 'qi';
+  if (state.who !== 'qi') return;
+  const sel = $('#qi select'), keep = sel.value;
+  sel.innerHTML = Object.values(state.rooms).flatMap(r => [
+    `<option value="${r.id}">${esc(r.name)} · 墙壳</option>`,
+    `<option value="${r.id}:status">${esc(r.name)} · 状态图</option>`,
+    ...[...(r.fixtures ?? []), ...r.furniture].map(f => `<option value="${r.id}:${f.id}">${esc(r.name)} · ${esc(f.name)}${f.model ? '' : '（等画）'}</option>`),
+  ]).join('');
+  if (keep) sel.value = keep;
+}
+$('#qi form').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target.file.files[0];
+  if (!f) return;
+  $('#qimsg').textContent = '传着……';
+  const q = new URLSearchParams({ target: e.target.target.value, name: f.name });
+  const res = await fetch(`/api/upload?${q}`, { method: 'PUT', headers: { 'x-house-key': key }, body: f });
+  const out = await res.json();
+  $('#qimsg').textContent = res.ok ? `换上了：${out.file}` : out.error;
+  geoms.delete(out.file);
+  if (res.ok) refresh();
+};
+
+// ---------- 局面 ----------
+async function refresh(first) {
+  const res = await fetch('/api/state', { headers: { 'x-house-key': key ?? '' } });
+  if (res.status === 401) { $('#gate').hidden = false; $('main').hidden = true; return; }
+  state = await res.json();
+  $('#gate').hidden = true; $('main').hidden = false;
+  if (first || !state.rooms[selected]) {
+    const lit = Object.values(state.rooms).find(r => r.lightOn && !r.locked);
+    selected = (lit ?? Object.values(state.rooms)[0]).id;
+  }
+  resize();
+  await build();
+  if (first) frame();
+  panel();
+}
+$('#gate form').onsubmit = e => { e.preventDefault(); key = e.target.key.value; store.set('house-key', key); refresh(true); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => refresh());
+refresh(true);
+setInterval(refresh, 60e3);
+</script>
+</body>
+</html>

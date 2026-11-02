@@ -1,0 +1,19 @@
+{
+  "name": "house",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "屋子：Qi 画，Pagu 住",
+  "scripts": {
+    "start": "node server.js",
+    "split": "node scripts/split-stl.js \"art/In the room.stl\" public/models"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  }
+}
