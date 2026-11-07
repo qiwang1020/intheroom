@@ -1,3 +1,9 @@
 node_modules/
 data/
 .env
+
+# 原稿太大（51 MB），只提交压缩后的 public/models/room.glb
+art/room.glb
+# 截图和给 Pagu 的报告留在本地
+screens/
+reports/

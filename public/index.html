@@ -2,45 +2,69 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>屋子</title>
 <style>
   :root {
-    --bg: #f4f1ea; --panel: #fbf9f4; --ink: #2b2723; --muted: #8a8279; --line: #ddd6ca;
-    --warm: #e8a94a; --wet: #5b84a8; --scene: #efebe3;
+    --bg: #efebe3; --panel: #fbf9f4; --ink: #2b2723; --muted: #7d756c; --line: #ddd6ca;
+    --pagu: #c96f1c; --qi: #4a6d95; --ok: #4f7f4a; --no: #a94a3d;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #1d1b19; --panel: #252220; --ink: #ece6dc; --muted: #9a9187; --line: #3a3531; --warm: #f0b55a; --wet: #7fa6c8; --scene: #22201d; }
+    :root:not([data-theme="light"]) { --bg: #1f1d1a; --panel: #282522; --ink: #ece6dc; --muted: #a0978c; --line: #3d3833; --pagu: #f0a050; --qi: #8fb0d6; --ok: #8cbb86; --no: #e08a7c; }
   }
+  :root[data-theme="dark"] { --bg: #1f1d1a; --panel: #282522; --ink: #ece6dc; --muted: #a0978c; --line: #3d3833; --pagu: #f0a050; --qi: #8fb0d6; --ok: #8cbb86; --no: #e08a7c; }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 "Noto Serif SC", "Songti SC", serif; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; height: 100vh; }
-  #scene { position: relative; background: var(--scene); }
-  #scene canvas { display: block; width: 100%; height: 100%; }
-  #weather { position: absolute; left: 16px; top: 12px; color: var(--muted); font-size: 13px; }
-  aside { overflow-x: hidden; overflow-wrap: anywhere; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; padding: 20px 20px 40px; }
-  h1 { font-size: 22px; margin: 0 0 2px; font-weight: 600; }
-  .sub { color: var(--muted); font-size: 13px; }
-  .status { margin: 14px 0; font-size: 16px; }
-  .status img { width: 100%; border-radius: 4px; margin-top: 8px; }
-  .lamp { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line); margin-right: 6px; vertical-align: middle; }
-  .lamp.on { background: var(--warm); box-shadow: 0 0 8px var(--warm); }
-  h2 { font-size: 13px; color: var(--muted); font-weight: normal; margin: 22px 0 6px; letter-spacing: .1em; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { padding: 5px 0; border-bottom: 1px dashed var(--line); }
-  li small { color: var(--muted); display: block; font-size: 12px; }
-  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; margin-left: 4px; }
-  .wet { color: var(--wet); }
-  .ev time { color: var(--muted); font-size: 12px; margin-right: 6px; }
-  .toggle { font-size: 12px; color: var(--muted); cursor: pointer; text-decoration: underline; background: none; border: 0; padding: 0; font: inherit; }
-  #gate { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.65 "Noto Serif SC", "Songti SC", serif; display: flex; overflow: hidden; }
+  button, input, textarea { font: inherit; color: inherit; }
+
+  #stage { position: relative; flex: 1; min-width: 0; height: 100%; background: #e8e4dc; }
+  #stage canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+  #stage canvas.hot { cursor: pointer; }
+  #door { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom)); border: 1px solid var(--ink); background: var(--ink); color: var(--bg); border-radius: 999px; padding: 8px 22px; cursor: pointer; }
+  #hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: max(16px, env(safe-area-inset-bottom)); margin: 0; color: #6e665d; font-size: 13px; letter-spacing: .1em; pointer-events: none; }
+  #loading { position: absolute; inset: 0; display: grid; place-items: center; color: #6e665d; }
+
+  aside { width: 380px; flex: none; height: 100%; overflow-y: auto; background: var(--panel); border-left: 1px solid var(--line); padding: 20px 20px 32px; }
+  aside h1 { margin: 0; font-size: 20px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  aside h2 { font-size: 13px; color: var(--muted); font-weight: normal; letter-spacing: .1em; margin: 24px 0 6px; }
+  #presence { margin: 8px 0 2px; }
+  .swatch { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line); background: transparent; flex: none; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .err { color: var(--no); font-size: 13px; }
+  ul.log { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  ul.log li { padding: 4px 0; border-bottom: 1px dashed var(--line); overflow-wrap: anywhere; }
+  .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; color: var(--muted); white-space: nowrap; }
+  .tag.new { color: var(--pagu); border-color: var(--pagu); }
+
+  form.stack { display: grid; gap: 8px; }
+  textarea, input[type=text] { width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); padding: 8px 10px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--bg); border-radius: 6px; padding: 5px 14px; cursor: pointer; }
+  .btn.go { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .btn.no { border-color: var(--no); color: var(--no); }
+  :focus-visible { outline: 2px solid var(--qi); outline-offset: 1px; }
+
+  dialog { width: min(560px, calc(100vw - 32px)); max-height: min(80vh, 760px); border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink); padding: 20px; }
+  dialog::backdrop { background: rgba(20, 18, 15, .4); }
+  dialog h2 { margin: 0 0 12px; font-size: 18px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  dialog h3 { font-size: 13px; color: var(--muted); font-weight: normal; letter-spacing: .1em; margin: 20px 0 6px; }
+  .close { border: 0; background: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); padding: 4px; }
+  .item { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+  .item p { margin: 2px 0; }
+  .who-Pagu { color: var(--pagu); } .who-Qi { color: var(--qi); }
+  .note { border-left: 3px solid var(--pagu); padding: 2px 0 2px 10px; margin: 0 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  #gate { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); padding: 16px; }
   #gate form { display: flex; gap: 8px; }
-  input, select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; }
-  #qi form { display: grid; gap: 8px; }
+  #gate input { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 6px 10px; min-width: 0; }
+
   @media (max-width: 760px) {
-    main { grid-template-columns: 1fr; grid-template-rows: 55vh auto; height: auto; }
-    aside { overflow-x: hidden; overflow-wrap: anywhere; border-left: 0; border-top: 1px solid var(--line); padding: 16px; }
+    body { display: block; overflow: auto; }
+    html, body { height: auto; }
+    #stage { height: 56svh; position: sticky; top: 0; z-index: 1; }
+    aside { position: relative; z-index: 2; width: 100%; height: auto; border-left: 0; border-top: 1px solid var(--line); padding: 16px; }
   }
 </style>
 <script type="importmap">
@@ -51,216 +75,378 @@
 </script>
 </head>
 <body>
-<div id="gate" hidden>
-  <form><input name="key" type="password" placeholder="房间口令" autocomplete="current-password"><button>推门</button></form>
+<div id="stage">
+  <div id="loading">屋子在开门……</div>
+  <p id="hint" hidden>点门，进屋</p>
+  <button id="door" hidden>出门</button>
 </div>
-<main hidden>
-  <div id="scene"><div id="weather"></div></div>
-  <aside>
-    <div id="room"></div>
-    <h2>最近的事 <button class="toggle" id="scope"></button></h2>
-    <ul id="events"></ul>
-    <div id="qi" hidden>
-      <h2>换图（只有 Qi 看得到）</h2>
-      <form>
-        <select name="target"></select>
-        <input type="file" name="file" accept=".stl,.png,.jpg,.jpeg,.webp">
-        <button>换上</button>
-        <small class="sub" id="qimsg"></small>
-      </form>
-    </div>
-  </aside>
-</main>
+<aside hidden>
+  <div class="row" style="justify-content: space-between"><h1><span class="swatch" id="swatch"></span><span id="title">书房</span></h1><button class="btn" id="exit" hidden>退出</button></div>
+  <p id="presence"></p>
+  <div class="muted" id="env"></div>
+
+  <section id="s-message" hidden>
+    <h2>给 Pagu 留一句</h2>
+    <form class="stack" id="f-message">
+      <textarea name="text" rows="2" aria-label="给 Pagu 留一句"></textarea>
+      <div class="row"><button class="btn">留下</button><span class="err"></span></div>
+    </form>
+    <ul class="log" id="messages"></ul>
+  </section>
+
+  <section id="s-drawer" hidden>
+    <h2>抽屉</h2>
+    <div class="row"><span id="drawer"></span><button class="btn" id="open-notes">翻抽屉</button></div>
+  </section>
+
+  <section>
+    <h2>桌上的 AGENDA</h2>
+    <div id="agenda-brief"></div>
+    <button class="btn" id="open-agenda">翻开</button>
+  </section>
+
+  <section>
+    <h2>最近</h2>
+    <ul class="log" id="events"></ul>
+  </section>
+</aside>
+<dialog id="sheet"></dialog>
+<div id="gate" hidden>
+  <form><input name="key" type="password" placeholder="房间口令" aria-label="房间口令" autocomplete="current-password"><button class="btn">进来</button></form>
+</div>
 <script type="module">
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { loadRoom, visibleParts, show, setFade, placeClones, setLamp, cameraPose, fitFov, pick, areaOf, VIEWS } from './room-model.js';
 
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
                 set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 let key = new URLSearchParams(location.search).get('key') ?? store.get('house-key');
-let state, selected = null, allEvents = false;
-const $ = s => document.querySelector(s);
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let state, room, view = 'intero', drawerOpen = false, moving = null, sheet = null;
 
 // ---------- 三维 ----------
-const PITCH = 330;
-const host = $('#scene');
+const stage = $('#stage');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-host.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+stage.prepend(renderer.domElement);
+
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(35, 1, 10, 20000);
-camera.up.set(0, 0, 1);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.maxPolarAngle = Math.PI * 0.48;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8070, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-sun.position.set(-600, -900, 1400);
-scene.add(sun);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 200);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 
-const loader = new STLLoader();
-const geoms = new Map();
-const geom = url => {
-  if (!geoms.has(url)) geoms.set(url, new Promise(ok => loader.load(url, g => { g.computeVertexNormals(); ok(g); }, undefined, () => ok(null))));
-  return geoms.get(url);
+// 三个光源（Qi 11/07）：室外一盏平行光，室内一盏点光，台灯一盏聚光灯（在 room-model 里）。
+// 强度按 Qi 渲染器里的档位换算：差一档，亮度差一倍；8 档是满。
+const LIGHT = {
+  day: { sun: 8, sunColor: 0xffe2b8, room: 8, roomColor: 0xfff1de, sky: 0xe8e4dc },
+  night: { sun: 6, sunColor: 0x9db4e0, room: 4, roomColor: 0x8ea6d8, sky: 0x111620 },
 };
-const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-// 墙壳和门窗用纸白，家具用浅木色，好在同一个角度里分得出来。
-const mat = furniture => new THREE.MeshStandardMaterial({ color: furniture ? 0xcdb391 : 0xece6da, roughness: 0.95 });
-let world = new THREE.Group();
-scene.add(world);
-const pickable = [];
+const SUN_FULL = 3.2, ROOM_FULL = 1.6;
+const level = v => 2 ** (v - 8);
+// 从南窗斜射进来，落到地板上：东 2.5，高 7，南 5.5（高度角约 49°）。
+const sun = new THREE.DirectionalLight(0xffffff, 1);
+sun.position.set(2.5, 7, 5.5);
+sun.castShadow = true;
+sun.shadow.normalBias = 0.03;
+sun.shadow.bias = -0.0005;
+sun.shadow.mapSize.setScalar(innerWidth > 760 ? 4096 : 2048);
+Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8, far: 30 });
+const roomLight = new THREE.PointLight(0xffffff, 1, 6, 1);
+roomLight.position.set(0, 2.6, 0);
+// 一点点天光，免得背光面全黑。
+const hemi = new THREE.HemisphereLight(0xffffff, 0x887766, 0.1);
+scene.add(sun, roomLight, hemi);
 
-async function build() {
-  const g = new THREE.Group();
-  pickable.length = 0;
-  scene.background = new THREE.Color(css('--scene'));
-  for (const r of Object.values(state.rooms)) {
-    const room = new THREE.Group();
-    room.position.set(r.cell[0] * PITCH, r.cell[1] * PITCH, 0);
-    room.userData.roomId = r.id;
-    const parts = [{ model: r.model }, ...(r.fixtures ?? []), ...(r.locked ? [] : r.furniture)];
-    for (const piece of parts) {
-      if (!piece.model) continue;
-      const gm = await geom(piece.model);
-      if (!gm) continue;
-      const m = mat(r.furniture.includes(piece));
-      if (piece.id && r.lightOn && r.occupant?.at === piece.id) m.emissive = new THREE.Color(css('--warm')).multiplyScalar(0.35);
-      const mesh = new THREE.Mesh(gm, m);
-      mesh.userData.roomId = r.id;
-      room.add(mesh);
-      pickable.push(mesh);
-    }
-    if (r.lightOn) {
-      const lamp = new THREE.PointLight(css('--warm'), 3, 900, 1);
-      lamp.position.set(150, 150, 220);
-      room.add(lamp);
-    }
-    if (r.conditions?.wet) {
-      const puddle = new THREE.Mesh(new THREE.CircleGeometry(60, 32), new THREE.MeshStandardMaterial({ color: css('--wet'), transparent: true, opacity: 0.45 }));
-      puddle.position.set(60, 150, 0.5);
-      room.add(puddle);
-    }
-    g.add(room);
-  }
-  // 地基：一圈虚线，表示这儿答应了一件事，还没兑现。
-  for (const p of Object.values(state.plans).filter(p => p.status === 'open')) {
-    const pts = [[-30, -30], [330, -30], [330, 330], [-30, 330], [-30, -30]].map(([x, y]) => new THREE.Vector3(x + p.cell[0] * PITCH, y + p.cell[1] * PITCH, 1));
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: css('--muted'), dashSize: 20, gapSize: 14 }));
-    line.computeLineDistances();
-    g.add(line);
-  }
-  scene.remove(world);
-  world = g;
-  scene.add(world);
-}
-
-function frame() {
-  const box = new THREE.Box3().setFromObject(world);
-  if (box.isEmpty()) return;
-  const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
-  controls.target.copy(c);
-  // 从东南高处往下看，墙不挡家具。
-  const d = size / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.1;
-  camera.position.copy(c).add(new THREE.Vector3(0.35, -0.55, 1).normalize().multiplyScalar(d));
+function setSky() {
+  const rain = state.weather.now === '雨';
+  const d = state.daylight, mix = (a, b) => a + (b - a) * d;
+  const color = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), d);
+  sun.intensity = SUN_FULL * level(mix(LIGHT.night.sun, LIGHT.day.sun)) * (rain ? 0.5 : 1);
+  sun.color = color(LIGHT.night.sunColor, LIGHT.day.sunColor);
+  roomLight.intensity = ROOM_FULL * level(mix(LIGHT.night.room, LIGHT.day.room));
+  roomLight.color = color(LIGHT.night.roomColor, LIGHT.day.roomColor);
+  hemi.intensity = mix(0.02, 0.12);
+  // three 0.160 还没有 scene.environmentIntensity，环境贴图的强度要一个个材质设。
+  const env = mix(0.03, 0.3);
+  room?.root.traverse(m => { if (m.isMesh) m.material.envMapIntensity = env; });
+  room?.extras.traverse(m => { if (m.isMesh) m.material.envMapIntensity = env; });
+  scene.background = color(LIGHT.night.sky, rain ? 0xb9bcc0 : LIGHT.day.sky);
 }
 
 function resize() {
-  const { clientWidth: w, clientHeight: h } = host;
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
+  camera.fov = fitFov(camera.aspect);
   camera.updateProjectionMatrix();
 }
-new ResizeObserver(resize).observe(host);
-renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+new ResizeObserver(resize).observe(stage);
 
+const ease = t => t * t * (3 - 2 * t);
+const band = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+const place = p => { camera.position.copy(p.eye); camera.quaternion.copy(p.quat); };
+const wanted = () => visibleParts(room, { view, plots: state.ground.plots, soil: state.ground.soil, drawerOpen, unread: state.drawer.unread, curtain: state.curtain });
+const isZoom = v => !!VIEWS[v].zoom;
+
+// 换视图：相机沿一条路走过去，朝向一起转，墙和屋顶在路上淡入淡出。
+// 从整间进近景时，先在高处平移到近景的正上方，再落进屋里；完整的墙等相机进了屋才出现，
+// 屋顶等相机落到屋顶以下才出现，所以不会穿模。出近景反过来走。
+// 书房里面（留 5 cm，相机近裁面 0.05 m），屋顶底面（两坡，屋脊在中间，减掉屋顶厚度）。
+const inRoom = p => Math.abs(p.x) < 1.45 && Math.abs(p.z) < 1.45;
+const underRoof = p => p.y < 3.11 + (2.1 - Math.abs(p.x)) / 2.1 * 1.82 - 0.3;
+// 沿路走，从哪一刻起一直满足条件。
+const settle = (path, ok) => { let t = 1; for (let i = 100; i >= 0; i--) { if (!ok(path(i / 100))) break; t = i / 100; } return t; };
+const curve = (a, bend, b) => t => new THREE.Vector3().addScaledVector(a, (1 - t) ** 2).addScaledVector(bend, 2 * t * (1 - t)).addScaledVector(b, t * t);
+function go(next) {
+  if (moving || next === view) return;
+  const prev = view;
+  const from = { eye: camera.position.clone(), quat: camera.quaternion.clone() };
+  const to = cameraPose(room, next, state.ground.plots);
+  view = next;
+  if (next !== 'desk') drawerOpen = false;
+  const before = new Set(Object.keys(room.parts).filter(n => room.parts[n].visible));
+  const after = wanted();
+  const leaving = [...before].filter(n => !after.has(n)), coming = [...after].filter(n => !before.has(n));
+  show(room, new Set([...before, ...after]));
+
+  const roof = n => n.startsWith('ROOF_');
+  let path = t => from.eye.clone().lerp(to.eye, t);
+  let fadeOut = () => [0.25, 0.6], fadeIn = () => [0.4, 0.75];
+  if (isZoom(next) && !isZoom(prev)) {
+    path = curve(from.eye, new THREE.Vector3(to.eye.x, from.eye.y, to.eye.z), to.eye);
+    // 墙等相机进了屋再出现，屋顶等相机落到屋顶底下再出现。
+    const wall = Math.max(0.7, settle(path, inRoom)), top = Math.max(wall, settle(path, underRoof));
+    fadeOut = () => [0.7, 0.9];
+    fadeIn = n => (roof(n) ? [top, Math.min(1, top + 0.06)] : [wall, Math.min(1, wall + 0.15)]);
+  } else if (isZoom(prev) && !isZoom(next)) {
+    path = curve(from.eye, new THREE.Vector3(from.eye.x, to.eye.y, from.eye.z), to.eye);
+    // 反过来：相机出屋之前墙要淡完，升过屋顶之前屋顶要淡完。
+    const back = t => path(1 - t);
+    const wall = Math.min(0.3, 1 - settle(back, inRoom)), top = Math.min(wall, 1 - settle(back, underRoof));
+    fadeOut = n => (roof(n) ? [0, top * 0.9] : [top * 0.5, wall * 0.9]);
+    fadeIn = () => [wall * 0.5, wall + 0.1];
+  }
+  const ms = isZoom(next) !== isZoom(prev) ? 1800 : 1100;
+  moving = { start: performance.now(), ms, from, to, path, leaving, coming, after, fadeIn, fadeOut };
+  drawStage();
+}
+
+function step(now) {
+  if (!moving) return;
+  const m = moving, t = Math.min(1, (now - m.start) / m.ms), e = ease(t);
+  camera.position.copy(m.path(e));
+  camera.quaternion.slerpQuaternions(m.from.quat, m.to.quat, e);
+  for (const n of m.leaving) setFade(room.parts[n], 1 - band(e, ...m.fadeOut(n)));
+  for (const n of m.coming) setFade(room.parts[n], band(e, ...m.fadeIn(n)));
+  if (t === 1) {
+    for (const n of [...m.leaving, ...m.coming]) setFade(room.parts[n], 1);
+    show(room, m.after);
+    moving = null;
+  }
+}
+renderer.setAnimationLoop(now => { if (room) { step(now); renderer.render(scene, camera); } });
+
+async function initScene() {
+  room = await loadRoom('models/room.glb', 'models/layout.json');
+  scene.add(room.root, room.extras);
+  place(cameraPose(room, view, state.ground.plots));
+  resize();
+  $('#loading').hidden = true;
+  drawStage();
+}
+
+// 画面上的按钮和提示：外面提示点门；整间有「出门」；近景在侧边栏有「退出」。
+function drawStage() {
+  $('#door').hidden = view !== 'broken';
+  $('#hint').hidden = view !== 'intero';
+  $('#exit').hidden = !isZoom(view);
+}
+$('#door').onclick = () => go('intero');
+$('#exit').onclick = () => go('broken');
+
+// 点哪儿：
+// 外面：点门进屋。整间和近景：点书桌、咖啡桌、日历和音响那一片，去那一片的近景。
+// 书桌近景里：点抽屉拉开或合上，点便签读便签，点 AGENDA 打开 AGENDA。
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-let down;
-renderer.domElement.addEventListener('pointerdown', e => down = [e.clientX, e.clientY]);
-renderer.domElement.addEventListener('pointerup', e => {
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+function hit(e) {
   const b = renderer.domElement.getBoundingClientRect();
   ptr.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObjects(pickable)[0];
-  if (hit) { selected = hit.object.userData.roomId; panel(); }
+  const hits = pick(room, ray);
+  if (view === 'intero') return hits[0]?.names.has('DOOR_D0') ? { go: 'broken' } : null;
+  if (view === 'desk') {
+    // 抽屉在桌面底下，这个视角只看得到一点，所以穿过桌面也算点到。
+    if (hits.some(h => h.part.startsWith('SITCKER_'))) return { act: 'notes' };
+    if (hits[0]?.part === 'AGENDA') return { act: 'agenda' };
+    if (hits.some(h => h.part.startsWith('DRAWER_')) && areaOf(hits[0]?.part) === 'desk') return { act: 'drawer' };
+  }
+  const area = areaOf(hits[0]?.part);
+  return area && area !== view ? { go: area } : null;
+}
+renderer.domElement.addEventListener('click', e => {
+  if (!room || moving) return;
+  const t = hit(e);
+  if (!t) return;
+  if (t.go) {
+    if (view === 'intero' && state.who === 'qi') api('visit', {}).catch(() => {});
+    go(t.go);
+  } else if (t.act === 'drawer') { drawerOpen = !drawerOpen; show(room, wanted()); }
+  else if (t.act === 'agenda') openSheet('agenda');
+  else if (t.act === 'notes' && state.who === 'qi') openSheet('notes');
+});
+let hoverQueued = false;
+renderer.domElement.addEventListener('pointermove', e => {
+  if (hoverQueued || !room || moving) return;
+  hoverQueued = true;
+  requestAnimationFrame(() => { hoverQueued = false; renderer.domElement.classList.toggle('hot', !!hit(e)); });
 });
 
-// ---------- 右边 ----------
+// ---------- 网页 ----------
 const when = t => new Date(t).toLocaleString('zh-CN', { timeZone: state.tz, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-function panel() {
-  const r = state.rooms[selected];
-  const el = $('#room');
-  if (!r) { el.innerHTML = ''; return; }
-  if (r.locked) {
-    el.innerHTML = `<h1>${esc(r.name)}</h1><p class="status sub">门锁着。</p>`;
-  } else {
-    const occ = r.occupant;
-    el.innerHTML = `
-      <h1><span class="lamp ${r.lightOn ? 'on' : ''}"></span>${esc(r.name)}</h1>
-      <div class="sub">${r.line ? `接「${esc(r.line)}」 · ` : ''}${r.lightOn ? '灯亮着' : '灯灭着'}${r.private ? ' · 只有 Qi 有钥匙' : ''}</div>
-      <div class="status">${occ && r.lightOn ? `${esc(occ.who)} 在${esc(r.name)}${occ.at ? `，${esc(r.furniture.find(f => f.id === occ.at)?.name ?? occ.at)}旁` : ''}。` : ''}${esc(r.status?.text)}
-        ${r.conditions?.wet ? '<div class="wet">地上有雨漏进来的水。</div>' : ''}
-        ${r.status?.image ? `<img src="${esc(r.status.image)}" alt="">` : ''}</div>
-      ${occ ? `<div class="sub">${esc(occ.who)} 上次进来：${when(occ.since)}</div>` : ''}
-      <h2>家具</h2>
-      <ul>${r.furniture.map(f => `<li>${esc(f.name)}${f.model ? '' : '<span class="tag">等 Qi 画</span>'}<small>${esc(f.origin)}</small></li>`).join('') || '<li class="sub">还没有</li>'}</ul>`;
-  }
-  const evs = state.events.filter(e => allEvents || !e.room || e.room === selected).slice(-30).reverse();
-  $('#scope').textContent = allEvents ? '只看这间' : '看整间屋子';
-  $('#events').innerHTML = evs.map(e => `<li class="ev"><time>${when(e.t)}</time>${e.by !== '屋子' ? esc(e.by) + '：' : ''}${esc(e.text)}</li>`).join('');
-  const open = Object.values(state.plans).filter(p => p.status === 'open');
-  $('#weather').textContent = `此刻${state.weather.now}${open.length ? ` · 裸着的地基：${open.map(p => p.name).join('、')}` : ''}`;
-  qiTargets();
-}
-$('#scope').onclick = () => { allEvents = !allEvents; panel(); };
-
-function qiTargets() {
-  $('#qi').hidden = state.who !== 'qi';
-  if (state.who !== 'qi') return;
-  const sel = $('#qi select'), keep = sel.value;
-  sel.innerHTML = Object.values(state.rooms).flatMap(r => [
-    `<option value="${r.id}">${esc(r.name)} · 墙壳</option>`,
-    `<option value="${r.id}:status">${esc(r.name)} · 状态图</option>`,
-    ...[...(r.fixtures ?? []), ...r.furniture].map(f => `<option value="${r.id}:${f.id}">${esc(r.name)} · ${esc(f.name)}${f.model ? '' : '（等画）'}</option>`),
-  ]).join('');
-  if (keep) sel.value = keep;
-}
-$('#qi form').onsubmit = async e => {
-  e.preventDefault();
-  const f = e.target.file.files[0];
-  if (!f) return;
-  $('#qimsg').textContent = '传着……';
-  const q = new URLSearchParams({ target: e.target.target.value, name: f.name });
-  const res = await fetch(`/api/upload?${q}`, { method: 'PUT', headers: { 'x-house-key': key }, body: f });
+async function api(path, body) {
+  const res = await fetch(`/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-house-key': key }, body: JSON.stringify(body) });
   const out = await res.json();
-  $('#qimsg').textContent = res.ok ? `换上了：${out.file}` : out.error;
-  geoms.delete(out.file);
-  if (res.ok) refresh();
-};
+  if (!res.ok) throw new Error(out.error ?? '出错了');
+  return out;
+}
+
+// 表单提交：成功就刷新，失败把规则说的话显示出来。
+function wire(form, fn) {
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const err = form.querySelector('.err');
+    if (err) err.textContent = '';
+    try { await fn(new FormData(form), e.submitter?.value); form.reset(); await refresh(); }
+    catch (x) { if (err) err.textContent = x.message; }
+  };
+}
+wire($('#f-message'), d => api('message', { text: d.get('text') }));
+
+const STATUS = { proposal: '提案', foundation: '在搭', built: '已建成', abandoned: '放弃了', withdrawn: '撤回了', placed: '已放进屋里' };
+const isOpen = x => x.status === 'proposal' || x.status === 'foundation';
+
+function drawSide() {
+  const r = state.rooms.study, st = state;
+  $('#title').textContent = r.name;
+  $('#swatch').style.background = r.lamp.on ? r.lamp.color : 'transparent';
+  $('#swatch').title = r.lamp.on ? `灯：${r.lamp.color}` : '灯灭着';
+  $('#presence').textContent = st.presence;
+  $('#env').textContent = `${new Date(st.now).toLocaleTimeString('zh-CN', { timeZone: st.tz, hour: '2-digit', minute: '2-digit' })} · ${st.weather.now} · ${r.lamp.on ? `灯亮着，${r.lamp.color}，亮度 ${r.lamp.brightness ?? 0.5}` : '灯灭着'}`;
+
+  const qi = st.who === 'qi';
+  $('#s-message').hidden = $('#s-drawer').hidden = !qi;
+  $('#messages').innerHTML = st.messages.slice(-5).reverse().map(m =>
+    `<li>${esc(m.text)} <span class="tag ${m.read ? '' : 'new'}">${m.read ? 'Pagu 读过' : '未读'}</span></li>`).join('');
+  $('#drawer').textContent = st.drawer.unread ? `有 ${st.drawer.unread} 条新便签` : st.notes.length ? '没有新便签' : '空的';
+
+  const { plans, furnish } = st.agenda;
+  const live = [...Object.values(plans), ...Object.values(furnish)].filter(isOpen);
+  $('#agenda-brief').innerHTML = live.length
+    ? `<ul class="log">${live.map(x => `<li>${esc(x.name ?? x.item)} <span class="tag">${STATUS[x.status]}</span></li>`).join('')}</ul>`
+    : '<p class="muted">现在没有开放的计划。</p>';
+
+  $('#events').innerHTML = st.events.slice(-8).reverse().map(e => `<li>${esc(e.text)}</li>`).join('');
+}
+
+function reviewForm(x) {
+  const me = 'Qi', voted = !!x.approvals[me];
+  const ask = x.status === 'foundation' ? '封顶' : '同意';
+  return `<form class="stack" data-review="${esc(x.id)}">
+    <input type="text" name="comment" placeholder="想说的话，放一放时写建议" aria-label="想说的话">
+    <div class="row">${voted ? `<span class="muted">你同意了，等 Pagu</span>` : `<button class="btn go" value="approve">${ask}</button>`}
+      <button class="btn" value="delay">放一放</button>
+      ${x.by === me ? '<button class="btn no" value="abandon">放弃</button>' : ''}<span class="err"></span></div></form>`;
+}
+
+function item(x, canWrite) {
+  const body = [x.when && `时间：${esc(x.when)}`, x.structure && `构架：${esc(x.structure)}`,
+    x.tasks?.length && `相关任务：${x.tasks.map(esc).join('；')}`, x.room && `放进：${esc(x.room)}`, x.origin && `来自：${esc(x.origin)}`]
+    .filter(Boolean).map(t => `<p class="muted">${t}</p>`).join('');
+  const notes = x.notes.map(n => `<p class="muted"><span class="who-${esc(n.by)}">${esc(n.by)}</span>：${esc(n.text)}</p>`).join('');
+  return `<div class="item"><p><b>${esc(x.name ?? x.item)}</b> <span class="tag">${STATUS[x.status]}</span></p>
+    <p class="muted"><span class="who-${esc(x.by)}">${esc(x.by)}</span> 提的 · ${when(x.created)}</p>${body}${notes}
+    ${canWrite && isOpen(x) ? reviewForm(x) : ''}</div>`;
+}
+
+function drawAgenda() {
+  const qi = state.who === 'qi';
+  const plans = Object.values(state.agenda.plans).reverse(), furnish = Object.values(state.agenda.furnish).reverse();
+  const open = plans.find(isOpen);
+  const rooms = Object.values(state.rooms).map(r => r.name).join('、');
+  const list = xs => xs.map(x => item(x, qi)).join('');
+  return `<h2>AGENDA · 屋子构建计划<button class="close" aria-label="合上">×</button></h2>
+    <p>已建成：${esc(rooms)}</p>
+    ${list([...plans, ...furnish].filter(isOpen))}
+    ${qi && !open ? `<h3>提一个新房间</h3><form class="stack" id="f-plan">
+      <input type="text" name="name" placeholder="开什么" aria-label="开什么">
+      <input type="text" name="when" placeholder="什么时候开" aria-label="什么时候开">
+      <textarea name="structure" rows="2" placeholder="构架" aria-label="构架"></textarea>
+      <input type="text" name="tasks" placeholder="相关任务，逗号隔开" aria-label="相关任务">
+      <div class="row"><button class="btn">写进 AGENDA</button><span class="err"></span></div></form>` : ''}
+    ${qi ? `<h3>往房间放一件家具</h3><form class="stack" id="f-furnish">
+      <input type="text" name="room" placeholder="哪间房" aria-label="哪间房">
+      <input type="text" name="item" placeholder="放什么" aria-label="放什么">
+      <input type="text" name="origin" placeholder="它从哪件事来" aria-label="它从哪件事来">
+      <div class="row"><button class="btn">写进 AGENDA</button><span class="err"></span></div></form>` : ''}
+    ${[...plans, ...furnish].some(x => !isOpen(x)) ? `<h3>以前的</h3>${[...plans, ...furnish].filter(x => !isOpen(x)).map(x => item(x, false)).join('')}` : ''}`;
+}
+
+function drawNotes() {
+  const ns = [...state.notes].reverse();
+  return `<h2>抽屉里的便签<button class="close" aria-label="合上">×</button></h2>
+    ${ns.map(n => `<p class="muted">${when(n.t)}</p><div class="note">${esc(n.text)}</div>`).join('') || '<p class="muted">抽屉是空的。</p>'}`;
+}
+
+function drawSheet() {
+  const el = $('#sheet');
+  el.innerHTML = sheet === 'agenda' ? drawAgenda() : drawNotes();
+  el.querySelector('.close').onclick = () => el.close();
+  if (el.querySelector('#f-plan')) wire(el.querySelector('#f-plan'), d => api('agenda/plan', {
+    name: d.get('name'), when: d.get('when'), structure: d.get('structure'), tasks: d.get('tasks').split(/[,，、]/),
+  }));
+  if (el.querySelector('#f-furnish')) wire(el.querySelector('#f-furnish'), d => api('agenda/furnish', { room: d.get('room'), item: d.get('item'), origin: d.get('origin') }));
+  el.querySelectorAll('[data-review]').forEach(f => wire(f, (d, verdict) => api('agenda/review', { id: f.dataset.review, verdict, comment: d.get('comment') })));
+}
+
+async function openSheet(name) {
+  sheet = name;
+  drawSheet();
+  if (!$('#sheet').open) $('#sheet').showModal();
+  if (name === 'notes' && state.drawer.unread) { await api('notes/read', {}); await refresh(); }
+}
+$('#open-agenda').onclick = () => openSheet('agenda');
+$('#open-notes').onclick = () => openSheet('notes');
+$('#sheet').addEventListener('close', () => { sheet = null; });
+$('#sheet').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 // ---------- 局面 ----------
-async function refresh(first) {
+async function refresh() {
   const res = await fetch('/api/state', { headers: { 'x-house-key': key ?? '' } });
-  if (res.status === 401) { $('#gate').hidden = false; $('main').hidden = true; return; }
+  if (res.status === 401) { $('#gate').hidden = false; return; }
   state = await res.json();
-  $('#gate').hidden = true; $('main').hidden = false;
-  if (first || !state.rooms[selected]) {
-    const lit = Object.values(state.rooms).find(r => r.lightOn && !r.locked);
-    selected = (lit ?? Object.values(state.rooms)[0]).id;
+  $('#gate').hidden = true;
+  $('aside').hidden = false;
+  drawSide();
+  if (sheet && !$('#sheet').contains(document.activeElement?.closest('form'))) drawSheet();
+  if (!room) await initScene();
+  setSky();
+  setLamp(room, state.rooms.study.lamp);
+  placeClones(room, state.ground.plots);
+  if (!moving) {
+    show(room, wanted());
+    place(cameraPose(room, view, state.ground.plots));
   }
-  resize();
-  await build();
-  if (first) frame();
-  panel();
 }
-$('#gate form').onsubmit = e => { e.preventDefault(); key = e.target.key.value; store.set('house-key', key); refresh(true); };
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => refresh());
-refresh(true);
-setInterval(refresh, 60e3);
+$('#gate form').onsubmit = e => { e.preventDefault(); key = e.target.key.value; store.set('house-key', key); refresh(); };
+refresh();
+setInterval(() => refresh().catch(() => {}), 30e3);
 </script>
 </body>
 </html>

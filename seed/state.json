@@ -1,99 +1,39 @@
 {
   "house": {
     "name": "屋子",
-    "unit": "cm",
-    "pitch": 330,
-    "note": "Qi 画，Pagu 住。这个文件人可以直接改，改完重启服务。"
+    "note": "Qi 建模，Pagu 住。这个文件人可以直接改，改完重启服务。"
   },
   "rooms": {
-    "cell-1": {
-      "id": "cell-1",
-      "name": "第一间",
-      "line": null,
-      "private": false,
-      "cell": [
-        0,
-        0
-      ],
-      "door": "east",
-      "window": "west",
-      "model": "models/shell.stl",
-      "fixtures": [
-        {
-          "id": "window",
-          "name": "西窗",
-          "model": "models/window.stl"
-        },
-        {
-          "id": "door",
-          "name": "东门",
-          "model": "models/door.stl"
-        }
-      ],
-      "furniture": [
-        {
-          "id": "bookshelf",
-          "name": "书架",
-          "model": "models/bookshelf.stl",
-          "origin": "起手的家具，Qi 建模时就在",
-          "since": "2026-11-02T14:59:31.845Z"
-        },
-        {
-          "id": "desk",
-          "name": "窗下书桌",
-          "model": "models/desk.stl",
-          "origin": "起手的家具，Qi 建模时就在",
-          "since": "2026-11-02T14:59:31.845Z"
-        },
-        {
-          "id": "chair",
-          "name": "椅子",
-          "model": "models/chair.stl",
-          "origin": "起手的家具，Qi 建模时就在",
-          "since": "2026-11-02T14:59:31.845Z"
-        },
-        {
-          "id": "bed",
-          "name": "床",
-          "model": "models/bed.stl",
-          "origin": "起手的家具，Qi 建模时就在",
-          "since": "2026-11-02T14:59:31.845Z"
-        },
-        {
-          "id": "bench",
-          "name": "长凳",
-          "model": "models/bench.stl",
-          "origin": "起手的家具，Qi 建模时就在",
-          "since": "2026-11-02T14:59:31.845Z"
-        },
-        {
-          "id": "frame",
-          "name": "画框",
-          "model": "models/frame.stl",
-          "origin": "起手的家具，Qi 建模时就在",
-          "since": "2026-11-02T14:59:31.845Z"
-        }
-      ],
-      "occupant": null,
-      "lightOn": false,
-      "status": {
-        "text": "屋子刚盖好，还没人住进来。",
-        "image": null
-      },
-      "conditions": {}
+    "study": {
+      "id": "study",
+      "name": "书房",
+      "cell": [0, 0],
+      "foundation": "B0",
+      "lamp": { "on": false, "color": null, "brightness": null, "since": null },
+      "furniture": ["书桌", "椅子", "书架", "沙发", "茶几", "地毯", "台灯", "音响", "电脑"]
     }
   },
-  "plans": {},
+  "curtain": "CURTAIN_1",
+  "agenda": {
+    "plans": {},
+    "furnish": {}
+  },
+  "notes": [],
+  "messages": [],
+  "visits": {
+    "Pagu": null,
+    "Qi": null
+  },
   "weather": {
     "now": "晴",
-    "since": "2026-11-02T14:59:31.845Z"
+    "since": "2026-11-07T00:00:00.000Z"
   },
   "events": [
     {
-      "t": "2026-11-02T14:59:31.845Z",
+      "t": "2026-11-07T00:00:00.000Z",
       "by": "屋子",
-      "room": "cell-1",
-      "text": "第一间房立起来了。"
+      "room": "study",
+      "text": "书房立起来了。"
     }
   ]
 }
