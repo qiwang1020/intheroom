@@ -31,6 +31,8 @@ const CLOTH_LIFT = 2;
 // 没读的书（Qi 11/24）：白封皮，灰字。
 const BLANK = { cover: '#fff4e2', ink: '#8a857e' };
 const PAGU_GLOW = { color: 0xff8a2a, strength: 0.12 };
+// 暗着的 Pagu（Qi 12/02：客人叫不醒他）：不发光，颜色压到这么多。
+const PAGU_DIM = 0.45;
 
 // 视图：外面、整间（剖开）、三个近景（Qi 12/01：书架近景撤了，书在书桌近景里点）。近景里墙用完整版。
 // subject 是手机竖屏上要放到画面中间的主角（RD_3）。
@@ -390,9 +392,13 @@ export function setLamp(room, lamp, fluo = 0) {
     m.userData.opacity = 0.3 + Math.min(0.5, 0.5 * b + 0.3 * fluo);
     m.material.opacity = m.userData.opacity;
   }
+  // 屋里的 Pagu（Qi 12/02）：亮着是客人叫得醒他，暗着是叫不醒。room.paguOn 由网页照 state.guestRings 设。
+  const lit = room.paguOn !== false;
   for (const m of room.glow.pagu) {
+    m.userData.base ??= m.material.color.clone();
+    m.material.color.copy(m.userData.base).multiplyScalar(lit ? 1 : PAGU_DIM);
     m.material.emissive = new THREE.Color(PAGU_GLOW.color);
-    m.material.emissiveIntensity = PAGU_GLOW.strength;
+    m.material.emissiveIntensity = lit ? PAGU_GLOW.strength : 0;
   }
 }
 

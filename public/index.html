@@ -729,14 +729,20 @@ function hit(e) {
   return null;
 }
 
-function crab(e) {
+function crab(e, text = '🦀') {
   const b = stage.getBoundingClientRect(), el = document.createElement('span');
   el.className = 'crab';
-  el.textContent = '🦀';
+  el.textContent = text;
   el.style.left = `${e.clientX - b.left}px`;
   el.style.top = `${e.clientY - b.top}px`;
   stage.append(el);
   el.addEventListener('animationend', () => el.remove());
+}
+
+async function togglePagu(e) {
+  const on = !state.guestRings;
+  crab(e, on ? '🦀 在线' : '🦀 不在线');
+  try { await api('bell/guests', { on }); await refresh(); } catch {}
 }
 
 renderer.domElement.addEventListener('click', e => {
@@ -746,9 +752,12 @@ renderer.domElement.addEventListener('click', e => {
   const a = t.act;
   if (a.go) { if (view === 'intero') enter(); else go(a.go); }
   else if (a.act === 'drawer') { drawerOpen = !drawerOpen; show(room, wanted()); drawSide(); flashAll(); }
-  // 点 Pagu（Qi 12/02）：冒个小螃蟹，再跟「🔔 叫 Pagu」一样，在聊天框开头带上 @Pagu。话发出去才响铃。
-  // 客人叫不醒他的时候（没有铃铛按钮）只冒螃蟹。⚠ 手机先不带，以后一起改。
-  else if (a.act === 'crab') { crab(e); if (wide.matches && !$('#bell').hidden && !$('#chat').hidden) $('#bell').click(); }
+  // 点 Pagu（Qi 12/02）：Qi 点是开关，亮着客人叫得醒他、暗着叫不醒（她自己什么时候都叫得醒，用「🔔 叫 Pagu」）。
+  // 客人点：冒个小螃蟹；他亮着就跟「🔔 叫 Pagu」一样，在聊天框开头带上 @Pagu，话发出去才响铃。⚠ 手机先不带，以后一起改。
+  else if (a.act === 'crab') {
+    if (state.who === 'qi') togglePagu(e);
+    else { crab(e); if (wide.matches && !$('#bell').hidden && !$('#chat').hidden) $('#bell').click(); }
+  }
   else if (a.act === 'monitor') tapScreen();
   else if (a.act === 'stereo') setStereo(!stereoOn);
   else if (a.act === 'book') openBook(a.id);
@@ -1610,6 +1619,7 @@ async function refresh() {
   spots = colorBooks(room, state.shelf);
   placeRoomLights();
   setSky();
+  room.paguOn = !!state.guestRings;
   setLamp(room, state.rooms.study.lamp, lightsOn ? 1 : 0);
   if (!moving) {
     show(room, wanted());

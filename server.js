@@ -14,7 +14,7 @@ import * as notes from './lib/notes.js';
 import * as penpals from './lib/penpals.js';
 import * as names from './lib/names.js';
 import * as here from './lib/presence.js';
-import { guestRings } from './lib/inject.js';
+import { guestRings, setGuestRings } from './lib/inject.js';
 
 // 两把钥匙：HOUSE_KEY 给串门的人，看得到屋子、留言簿、聊天和签到，能签留言簿、能说话，看不到便签；QI_KEY 是家里人的，网页全看、能写，MCP 也用它。
 const QI_KEY = process.env.QI_KEY;
@@ -53,6 +53,8 @@ app.use('/api', express.json({ limit: '1mb' }));
 
 // 推门：记一笔 Qi 回来过。
 app.post('/api/visit', qi(() => { R.touch('Qi'); }));
+// 屋里的 Pagu 亮 / 暗：客人叫不叫得醒他（Qi 12/02）。
+app.post('/api/bell/guests', qi(({ on }) => setGuestRings(on)));
 app.post('/api/notes/read', qi(() => R.readNotes()));
 // 表白墙（Pagu 11/26 第 2 条）：Qi 能摘任何一张，摘下来的留在局面文件里。
 app.post('/api/wall/take', qi(({ id }) => wall.take(id)));
