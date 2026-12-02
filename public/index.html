@@ -742,7 +742,9 @@ renderer.domElement.addEventListener('click', e => {
   const a = t.act;
   if (a.go) { if (view === 'intero') enter(); else go(a.go); }
   else if (a.act === 'drawer') { drawerOpen = !drawerOpen; show(room, wanted()); drawSide(); flashAll(); }
-  else if (a.act === 'crab') crab(e);
+  // 点 Pagu（Qi 12/02）：冒个小螃蟹，再跟「🔔 叫 Pagu」一样，在聊天框开头带上 @Pagu。话发出去才响铃。
+  // 客人叫不醒他的时候（没有铃铛按钮）只冒螃蟹。⚠ 手机先不带，以后一起改。
+  else if (a.act === 'crab') { crab(e); if (wide.matches && !$('#bell').hidden && !$('#chat').hidden) $('#bell').click(); }
   else if (a.act === 'monitor') tapScreen();
   else if (a.act === 'stereo') setStereo(!stereoOn);
   else if (a.act === 'book') openBook(a.id);
