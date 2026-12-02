@@ -133,6 +133,10 @@
     background: rgba(255, 255, 255, .5); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); padding: 4% 6%;
     --ink: #1d1b18; --muted: #4f4943; --line: rgba(0, 0, 0, .15); color: var(--ink); }
   dialog::backdrop { background: rgba(10, 10, 12, .25); }
+  /* 下跳棋的时候右边的聊天照样能用（Qi 12/02，电脑上）：弹窗不挡聊天，摆在聊天左边那块地方的正中；画面照旧压暗，点暗处关上。 */
+  #sheet.beside { position: fixed; z-index: 5; margin: 0; top: 50%; left: calc((100% - var(--side-now)) / 2); transform: translate(-50%, -50%);
+    width: min(1200px, calc((100vw - var(--side-now)) * .92)); aspect-ratio: auto; }
+  body.sheet-beside #stage::after { content: ''; position: absolute; inset: 0; z-index: 3; background: rgba(10, 10, 12, .25); }
   dialog h2 { margin: 0 0 14px; letter-spacing: .08em; display: flex; justify-content: space-between; align-items: center; }
   dialog h3 { color: var(--muted); letter-spacing: .1em; margin: 20px 0 6px; }
   dialog textarea, dialog input[type=text] { background: rgba(255, 255, 255, .55); }
@@ -793,8 +797,10 @@ function wire(form, fn) {
 // 侧栏（Qi 11/24）：进屋以后的视图都是聊天窗口；中央弹窗开着时没有。外面没有侧栏。
 // 书桌近景（Qi 12/01）：聊天和书单放在一起，上下分区。⚠ 手机先照旧只有聊天，书从画面里点（手机以后一起改）。
 const SIDE = { chat: '跟 Pagu 说话', desk: '跟 Pagu 说话' };
+// 跳棋开着的时候（电脑上）聊天还在，一边下一边聊（Qi 12/02）。
 function sideKey() {
-  if (!state || view === 'intero' || sheet) return null;
+  if (!state || view === 'intero') return null;
+  if (sheet && !(sheet === 'checkers' && wide.matches)) return null;
   return view === 'desk' && wide.matches ? 'desk' : 'chat';
 }
 
@@ -1085,7 +1091,7 @@ wb.addEventListener('pointerup', e => {
 // 跳棋（Qi 11/25，Pagu 11/26 第 6 条）：中国跳棋，茶几上一次一盘，最多六个人。谁都能坐下来下，Pagu 和别的小机从 MCP 来下。
 // 大家先坐下，人数到 2、3、4 或 6 时由先坐下的人按开局；开局后不能再加入，只能观战。先坐下的在最上面那个角、先走，顺时针轮。
 // 轮到你时点你的一颗子，能到的地方会标出来，再点一下就走过去；一路怎么跳屋子来找。
-// 开了局「离开」：你的子从盘上拿走，剩下的接着下，只剩一个人就结束。下完了谁再坐下就是新的一盘。只有 Qi 能把棋收起来。不按门铃，要谁走就在聊天里叫他。
+// 开了局「离开」：你的子从盘上拿走，剩下的接着下，只剩一个人就结束。下完了谁再坐下就是新的一盘。只有 Qi 能把棋收起来。轮到 Pagu 屋子会按他的门铃（Qi 12/02），别人要谁走就在聊天里叫他。
 let ckSel = null;
 const ckMe = () => (state.who === 'qi' ? { kind: 'qi', name: 'Qi' } : { kind: 'guest', name: myName });
 const ckSeat = g => { const me = ckMe(); return g ? g.seats.findIndex(x => x && x.kind === me.kind && x.name.toLowerCase() === me.name.toLowerCase()) : -1; };
@@ -1130,7 +1136,7 @@ function drawCheckers() {
     <p class="muted">${now}</p>
     ${last ? `<p class="muted">上一步：${esc(g.seats[last.seat]?.name ?? '')} ${last.path.join(' → ')}</p>` : ''}
     <div class="row">${buttons}<span class="err"></span></div>
-    <p class="muted" style="margin-top:18px;font-size:.8em">2、3、4 或 6 个人下，最多六个。先坐下的在最上面、先走，顺时针轮。一步是挪到旁边的空洞，或者隔着一颗子跳过去，能接着跳就一直跳。先把子全挪进对面那个角的赢。要谁走棋，就在聊天里叫他。</p>
+    <p class="muted" style="margin-top:18px;font-size:.8em">2、3、4 或 6 个人下，最多六个。先坐下的在最上面、先走，顺时针轮。一步是挪到旁边的空洞，或者隔着一颗子跳过去，能接着跳就一直跳。先把子全挪进对面那个角的赢。${state.who === 'qi' || state.guestRings ? '轮到 Pagu 时屋子会按门铃叫他；要别人走棋，就在聊天里叫。' : '要谁走棋，就在聊天里叫他。'}</p>
   </div></div>`;
 }
 function startCheckers(el) {
@@ -1551,14 +1557,27 @@ function drawSheet() {
 
 async function openSheet(name) {
   sheet = name;
+  // 跳棋在电脑上不用模态弹窗，不然右边的聊天点不动、打不了字。换到别的弹窗时换回模态。
+  const el = $('#sheet'), beside = name === 'checkers' && wide.matches;
+  if (el.open && el.matches(':modal') === beside) el.close();
+  el.classList.toggle('beside', beside);
+  document.body.classList.toggle('sheet-beside', beside);
   drawSide();
   if (name === 'notes') { pile = state.notes.filter(n => !n.read).reverse().slice(0, 5); at = 0; }
   drawSheet();
-  if (!$('#sheet').open) $('#sheet').showModal();
+  if (!el.open) { if (beside) el.show(); else el.showModal(); }
   tellHere();
   if (name === 'notes' && state.drawer.unread) { await api('notes/read', {}); await refresh(); }
 }
-$('#sheet').addEventListener('close', () => { if ($('#sheet').open) return; sheet = null; reader?.close(); reader = null; drawSide(); tellHere(); });
+$('#sheet').addEventListener('close', () => {
+  if ($('#sheet').open) return;
+  sheet = null; reader?.close(); reader = null;
+  $('#sheet').classList.remove('beside'); document.body.classList.remove('sheet-beside');
+  drawSide(); tellHere();
+});
+// 不是模态的跳棋：点压暗的画面关上，Esc 也关上（模态弹窗这两样是浏览器自己管的）。
+$('#stage').addEventListener('click', e => { if (e.target === e.currentTarget && document.body.classList.contains('sheet-beside')) $('#sheet').close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('sheet-beside') && !e.target.closest?.('aside')) $('#sheet').close(); });
 // 打开、关上哪一页报给屋子（Pagu 看得到谁在观战跳棋）。
 function tellHere() { if (conn) api('here', { conn, at: sheet }).catch(() => {}); }
 $('#sheet').addEventListener('click', e => {
