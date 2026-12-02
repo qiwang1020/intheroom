@@ -3,11 +3,20 @@ import express from 'express';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import * as S from './lib/state.js';
 import * as clock from './lib/clock.js';
-import { buildServer } from './lib/tools.js';
-import * as A from './lib/agenda.js';
+import { buildServer, buildGuestServer } from './lib/tools.js';
+import * as B from './lib/worldbook.js';
+import * as K from './lib/checkers.js';
 import * as R from './lib/room.js';
+import * as W from './lib/words.js';
+import * as wall from './lib/wall.js';
+import * as shelf from './lib/shelf.js';
+import * as notes from './lib/notes.js';
+import * as penpals from './lib/penpals.js';
+import * as names from './lib/names.js';
+import * as here from './lib/presence.js';
+import { guestRings } from './lib/inject.js';
 
-// 两把钥匙：HOUSE_KEY 给串门的人，看得到屋子和 AGENDA，看不到便签和留言；QI_KEY 是家里人的，网页全看、能写，MCP 也用它。
+// 两把钥匙：HOUSE_KEY 给串门的人，看得到屋子、留言簿、聊天和签到，能签留言簿、能说话，看不到便签；QI_KEY 是家里人的，网页全看、能写，MCP 也用它。
 const QI_KEY = process.env.QI_KEY;
 const HOUSE_KEY = process.env.HOUSE_KEY;
 if (!QI_KEY || !HOUSE_KEY) {
@@ -17,6 +26,9 @@ if (!QI_KEY || !HOUSE_KEY) {
 
 S.load();
 clock.start();
+shelf.start(notes.mark);
+notes.start();
+penpals.start();
 
 const app = express();
 const level = req => {
@@ -29,28 +41,95 @@ app.use(express.static('public'));
 app.get('/api/state', (req, res) => {
   const who = level(req);
   if (!who) return res.status(401).json({ error: '口令不对' });
-  res.json({ who, ...R.publicState(who === 'qi') });
+  res.json({ who, guestRings: guestRings(), ...R.publicState(who === 'qi'), ...(who === 'qi' && { notesLink: notes.LINK, strays: notes.strays() }) });
 });
 
 // Qi 在网页上做的事。和 MCP 走同一套规则，只是身份是 Qi。
-const qi = fn => (req, res) => {
+const qi = fn => async (req, res) => {
   if (level(req) !== 'qi') return res.status(401).json({ error: '只有 Qi 能做这件事' });
-  try { res.json({ ok: true, result: fn(req.body ?? {}) ?? null }); } catch (e) { res.status(400).json({ error: e.message }); }
+  try { res.json({ ok: true, result: (await fn(req.body ?? {})) ?? null }); } catch (e) { res.status(400).json({ error: e.message }); }
 };
 app.use('/api', express.json({ limit: '1mb' }));
 
 // 推门：记一笔 Qi 回来过。
 app.post('/api/visit', qi(() => { R.touch('Qi'); }));
-app.post('/api/message', qi(({ text }) => R.leaveMessage(text)));
 app.post('/api/notes/read', qi(() => R.readNotes()));
-app.post('/api/agenda/plan', qi(body => A.plan('Qi', body).id));
-app.post('/api/agenda/furnish', qi(body => A.furnish('Qi', body).id));
-app.post('/api/agenda/review', qi(({ id, verdict, comment }) => A.review('Qi', id, verdict, comment).status));
+// 表白墙（Pagu 11/26 第 2 条）：Qi 能摘任何一张，摘下来的留在局面文件里。
+app.post('/api/wall/take', qi(({ id }) => wall.take(id)));
+// Qi 往抽屉里给 Pagu 塞便签（Pagu 11/26 第 10 条）。
+app.post('/api/drawer/to-pagu', qi(({ text }) => { R.noteToPagu(text); }));
+// 表白墙和聊天谁都能写（RD_3）：客人用客人钥匙，昵称必填。
+const anyone = fn => async (req, res) => {
+  const who = level(req);
+  if (!who) return res.status(401).json({ error: '口令不对' });
+  try { res.json({ ok: true, result: (await fn(who, req.body ?? {})) ?? null }); } catch (e) { res.status(400).json({ error: e.message }); }
+};
+app.post('/api/wall', anyone((who, body) => wall.post(who === 'qi' ? 'qi' : 'guest', body).note.id));
+// 登记名字（Pagu 11/26 第 3 条）：客人进屋登记一次，重名的登记不上。屋子没有账户：这台设备上本来就存着这个名字的（had），再报一次也认。
+app.post('/api/name', anyone((who, { name, conn, had }) => {
+  if (who === 'qi') return 'Qi';
+  const n = had && names.known(name) ? names.guest(name) : names.register(name);
+  here.rename(conn, n);
+  return n;
+}));
+// 签到：今天盖一个章。
+app.post('/api/stamp', anyone((who, { name }) => names.stamp(who === 'qi' ? 'Qi' : names.guest(name))));
+// 开着网页的人打开、关上哪一页（谁在观战）。
+app.post('/api/here', anyone((who, { conn, at }) => here.at(conn, who, at)));
+// 一本书的共读笔记（RD_3，Qi 11/24）：有钥匙的都能看、能写，写的进 Notion。原文由屋子从 Drive 取来给，网页上没有 Drive 的地址。
+app.post('/api/book', anyone((who, { id }) => notes.of(who, id)));
+app.post('/api/book/note', anyone((who, body) => notes.add(who, body)));
+app.post('/api/book/status', qi(body => notes.setState(body)));
+app.get('/api/book/pdf', (req, res) => {
+  if (!level(req)) return res.status(401).json({ error: '口令不对' });
+  return shelf.give(req.query.id, res);
+});
+app.get('/api/book/text', (req, res) => {
+  if (!level(req)) return res.status(401).json({ error: '口令不对' });
+  return shelf.giveText(req.query.id, res);
+});
+// 笔友名录（RD_2、RD_3）：客人看到的名字是打码的。
+app.post('/api/penpals', anyone(who => penpals.list(who)));
+// 音响放不了的，网页报一声（只报错误码）。歌单里删歌只有 Qi 能（Pagu 11/25）。
+app.post('/api/stereo/failed', anyone((who, body) => R.songFailed(body)));
+app.post('/api/stereo/remove', qi(({ id }) => { R.removeSong('Qi', id); }));
+// 跳棋（Qi 11/25，Pagu 11/26）：有钥匙的都能坐下来下，客人按登记的名字认；先坐下的开局；只有 Qi 能把棋收起来。
+const player = (who, name) => K.who(who === 'qi' ? 'qi' : 'guest', name);
+app.post('/api/checkers/sit', anyone((who, { name }) => K.sit(player(who, name))));
+app.post('/api/checkers/start', anyone((who, { name }) => { K.start(player(who, name)); }));
+app.post('/api/checkers/move', anyone((who, { name, from, to }) => K.move(player(who, name), from, to)));
+app.post('/api/checkers/leave', anyone((who, { name }) => K.leave(player(who, name))));
+app.post('/api/checkers/clear', qi(() => K.clear()));
+app.post('/api/chat', anyone((who, body) => W.say(who, body).id));
+// 聊天要即时：一条长连接，连上先给现有的，之后有新的就整份再给一遍（最多 30 条）。
+app.get('/api/chat/stream', (req, res) => {
+  const who = level(req);
+  if (!who) return res.status(401).json({ error: '口令不对' });
+  res.set({ 'content-type': 'text/event-stream', 'cache-control': 'no-cache', 'x-accel-buffering': 'no' });
+  // 连着就算在屋里（presence.js）。先把这条连接的编号给网页，打开哪一页时报回来。
+  let name = '';
+  try { name = decodeURIComponent(req.get('x-house-name') ?? ''); } catch {}
+  const conn = here.join(who, names.known(name) ? name : '');
+  res.write(`event: hello\ndata: ${JSON.stringify({ conn })}\n\n`);
+  const send = list => res.write(`data: ${JSON.stringify(list)}\n\n`);
+  send(W.chat());
+  const off = W.onChat(send);
+  // 音响的歌单一变，也从这条线把新的一张递过去。
+  const offStereo = R.onStereo(list => res.write(`event: stereo\ndata: ${JSON.stringify(list)}\n\n`));
+  // 跳棋走了一步，也从这条线递过去。
+  const offGame = K.onGame(g => res.write(`event: checkers\ndata: ${JSON.stringify(g)}\n\n`));
+  const beat = setInterval(() => res.write(': \n\n'), 25e3);
+  res.on('close', () => { off(); offStereo(); offGame(); clearInterval(beat); here.leave(conn); });
+});
+// 世界书（Pagu 11/25）：v1 只有 Qi 能翻。翻到哪一页记下来，下次从那儿打开。
+app.post('/api/worldbook', qi(() => B.forQi()));
+app.post('/api/worldbook/at', qi(({ at }) => { B.turn(at); }));
 
 // MCP：无状态的 streamable HTTP，每个请求一个新的 server，局面都在 state.json 里。
 app.post('/mcp/:key', express.json({ limit: '1mb' }), async (req, res) => {
-  if (req.params.key !== QI_KEY) return res.status(401).json({ error: 'bad key' });
-  const server = buildServer();
+  // Qi 的口令是 Pagu 的全套工具；客人的口令给别的小机，只有跳棋和书架。
+  const k = req.params.key, server = k === QI_KEY ? buildServer() : k === HOUSE_KEY ? buildGuestServer() : null;
+  if (!server) return res.status(401).json({ error: 'bad key' });
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on('close', () => { transport.close(); server.close(); });
   await server.connect(transport);

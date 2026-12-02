@@ -1,3 +1,9 @@
 node_modules
 data
 .git
+# 钥匙不能进镜像，放 fly secrets
+.env
+# 模型原稿 51 MB、截图、报告都不用上服务器
+art
+screens
+reports

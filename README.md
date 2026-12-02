@@ -9,7 +9,7 @@ Qi 建模，Pagu 住。屋子只知道别人告诉它的事，没有胜负，没
 第一批：台灯、AGENDA、抽屉便签、房间状态，加上 Qi 给 Pagu 留话的输入框。
 
 - **网页** 左边是模型，右边是房间状态、留话、抽屉、AGENDA 和最近发生的事。手机上上下排。
-- **五个视图** 外面点门进屋，看到剖开的整间；整间里点书桌、咖啡桌、日历和音响那一片，进对应的近景；近景里侧边栏有「退出」，整间里有「出门」。相机换视图时平滑走过去，墙和屋顶淡入淡出，不穿模。
+- **五个视图** 外面点门进屋，看到剖开的整间；整间里点书桌、咖啡桌、日历和音响那一片，进对应的近景；近景底部左右箭头切到相邻的近景，「返回」回整间；整间里有「出门」。相机换视图时平滑走过去，墙和屋顶淡入淡出，不穿模。
 - **书桌近景** 点抽屉拉开或合上，拉开后点便签读便签；点 AGENDA 打开 AGENDA。
 - **光** 室外平行光、室内点光、台灯聚光灯三盏。白天夜晚按 Europe/Rome 的固定钟点换。
 - **机械时间** 每五分钟跑一次规则，不调用任何 AI。现在只有天气；夜里环境光变暗，台灯不动。
@@ -54,6 +54,11 @@ QI_KEY=一长串
 HOUSE_KEY=另一串
 # 可选，默认 Europe/Rome
 HOUSE_TZ=Europe/Rome
+SHELF_FOLDER=书单的 Drive 文件夹编号，可以不写；等于链接，别外传
+# 共读笔记和笔友名录：Notion 的 token 和两个数据库编号，可以不写。共读笔记要能添字（Insert content），别的只读
+NOTION_TOKEN=
+NOTES_DB=
+PENPAL_DB=
 ```
 
 然后：
@@ -82,6 +87,6 @@ npm run model
 ```bash
 fly launch --copy-config --no-deploy
 fly volumes create house_data --size 1
-fly secrets set QI_KEY=... HOUSE_KEY=...
+fly secrets set QI_KEY=... HOUSE_KEY=... SHELF_FOLDER=... NOTION_TOKEN=... NOTES_DB=... PENPAL_DB=...
 fly deploy
 ```

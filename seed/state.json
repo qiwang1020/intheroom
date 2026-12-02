@@ -20,6 +20,14 @@
   },
   "notes": [],
   "messages": [],
+  "guestbook": [],
+  "chat": [],
+  "journal": [],
+  "shelf": [],
+  "reading": {
+    "notion": [],
+    "guest": []
+  },
   "visits": {
     "Pagu": null,
     "Qi": null

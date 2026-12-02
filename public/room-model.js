@@ -5,34 +5,79 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const PITCH = 3.3;
-const FOV = 30, FRAME = 256 / 149;
-const MANAGED = /^(CAM_|ZOOM_|ALL_|Active|WALL_|ROOF_|SITE__|FOUNDATION__|FLOOR__|DRAWER_|SITCKER_|CURTAIN_)/;
-const NO_SHADOW = /GLASS|MAT_CURTAIN/;
+// Qi scene 的竖向视角：两台 ISO 30°，ZOOM 45°（Qi 11/09）。
+const FRAME = 256 / 149;
+// 手机竖屏上的 ZOOM（Qi 11/10 RD_3）：不再放大竖向视角保左右，保住竖向视角、裁左右，对准主角。RD_3 写 30°，Qi 看了说太窄，先放到 45°。
+export const PORTRAIT_ZOOM_FOV = 45;
+// 代码自己管显示不显示的零件（墙、屋顶、地板、草皮、花池按阶段；抽屉、Pagu 按视图）。别的零件在建好的房间里就显示。
+const MANAGED = /^(CAM_|ZOOM_|ALL_|Active|WALL_|C_|SITE_|FlowerPond__|DRAWER_|SITCKER_|IndoorAmbientLight|PAGU)/;
+// 墙和屋顶要单独淡入淡出。墙名里带 C_房间_WALL_方位_类型，C_III 那面剖开版没有 WALL_ 前缀。
+export const isShell = n => /WALL_|_ROOF$/.test(n);
+export const isRoof = n => /_ROOF$/.test(n);
+// 灯泡里面就是台灯的光源，灯泡挡光的话桌面一点也照不到。
+const NO_SHADOW = /GLASS|MAT_LAMP_BULB|MAT_CURTAIN/;
+// 网页里改过的材质参数（Qi 说了就改，模型里调好以后从这里删掉）。12/01 的模型里玻璃茶几没了，现在没有要改的。
+// env 是这一种材质自己的环境反射强度，不跟全屋的 0.03 / 0.06 走。
+const MAT_OVERRIDE = {};
 // 亮度 1 是第一轮过曝的那一档。
-const LAMP = { spot: 14, bulb: 4, glass: 1.6 };
+// 第二轮 Qi 说还有点爆，聚光灯从 14 降到 6。11/24 换了新台灯，灯头低，照着 Qi 圈的范围重调，不过曝。
+const LAMP = { spot: 2, bulb: 3, glass: 1.6 };
+// 屋里开灯（Qi 11/10 RD_3）：日光灯的冷白，从外面看窗户透出来。PAGU 夜里微微发橙光。
+const FLUO = { color: 0xeef4ff, glass: 0.35 };
+// 电脑屏幕开着时自己发光。
+const SCREEN_GLOW = 0.9;
+// 书架里光暗，书的颜色照原样会发黑，提亮一点。
+const CLOTH_LIFT = 2;
+// 没读的书（Qi 11/24）：白封皮，灰字。
+const BLANK = { cover: '#fff4e2', ink: '#8a857e' };
+const PAGU_GLOW = { color: 0xff8a2a, strength: 0.12 };
 
-// 五个视图：外面、整间（剖开）、三个近景。近景里墙用完整版。
+// 视图：外面、整间（剖开）、三个近景（Qi 12/01：书架近景撤了，书在书桌近景里点）。近景里墙用完整版。
+// subject 是手机竖屏上要放到画面中间的主角（RD_3）。
 export const VIEWS = {
-  intero: { camera: 'CAM_ISO_INTERO', shell: 'intero' },
-  broken: { camera: 'CAM_ISO_BROKEN', shell: 'broken' },
-  desk: { camera: 'ZOOM_DESK', shell: 'intero', zoom: true },
-  coffee: { camera: 'ZOOM_COFFEETABLE', shell: 'intero', zoom: true },
-  stereo: { camera: 'ZOOM_CALENDAR_STEREO', shell: 'intero', zoom: true },
+  intero: { camera: 'CAM_ISO_INTERO', shell: 'intero', fov: 30 },
+  broken: { camera: 'CAM_ISO_BROKEN', shell: 'broken', fov: 30 },
+  desk: { camera: 'ZOOM_DESK', shell: 'intero', zoom: true, fov: 45, subject: ['BookShelf'] },
+  coffee: { camera: 'ZOOM_COFFEETABLE', shell: 'intero', zoom: true, fov: 45, subject: ['CoffeeTable'] },
+  stereo: { camera: 'ZOOM_CALENDAR_STEREO', shell: 'intero', zoom: true, fov: 45, subject: ['Cork_Message_Board', 'STEREO'] },
 };
 
-// 哪些零件属于哪一片：在整间或别的近景里点到它，就去那一片的近景。
-const AREAS = {
-  desk: ['DESK', 'DRAWER_OPEN', 'DRAWER_CLOSED', 'SITCKER_BLANK', 'SITCKER_MARKED', 'CHAIR', 'MONITOR', 'KEYBOARD', 'MOUSE',
-    'LAMP_FLOS', 'PAGU', 'AGENDA', 'PENCIL', 'JOURNAL', 'PENPAL_DIRECTORY'],
-  coffee: ['CAFFEE TABLE', 'SOFA', 'CUSHION', 'BLANKET', 'READING_NOTES'],
-  stereo: ['STEREO', 'CALENDAR'],
+// 哪些零件属于哪一片：在整间里点到它，就去那一片的近景。名字带 * 的按前缀认。
+// three.js 读名字时把空格换成下划线，重名的后面加 _1、_2。
+// 书桌那一片是窗下那一长条：书架、电脑、台灯、世界书、抽屉，和书架边上的 Pagu。白桌子、软木板、音响算日历·音响那一片。
+export const AREAS = {
+  // 名字是去掉世界书编号以后的（见 loadRoom）。书桌 DESK 是 Is.2.3.1，算书桌这一片（Qi 12/01）。
+  desk: ['BookShelf', 'DESK', 'DRAWER_OPEN', 'DRAWER_CLOSED', 'SITCKER_*', 'MAC', 'LAMP_DESK', 'AGENDA', 'PENCIL', 'PAGU',
+    'PottedPlants', 'BOOK_void*'],
+  coffee: ['CoffeeTable', 'Checker', 'Sofa', 'Pouf_en_osier_Pouf', 'PAGU_1'],
+  stereo: ['STEREO', 'Calendar', 'Cork_Message_Board', 'HighStool_HighStool', 'Poster_*', 'TriangularShelf_*', 'Alarm_clock_Clock',
+    'BOOK_big*'],
 };
-export const areaOf = part => Object.keys(AREAS).find(a => AREAS[a].includes(part)) ?? null;
+
+// 屋子怎么长（Qi 12/01 的规划图）。房间：CO 书房 [0,0]，CI 东 [1,0]，CII 东南 [1,-1]，CIII 南 [0,-1] 户外平台。
+// 每一步：有哪些房间、哪几面墙（拿掉的墙两间打通）、哪一块屋顶和草皮（一步一块，越来越大）、花池（攒着，一步多一个）。
+const CELL = { O: [0, 0], I: [1, 0], II: [1, -1], III: [0, -1] };
+const FLOOR = { O: 'C_O_FLOOR', I: 'C_I_FLOOR', II: 'C_II_FLOOR', III: 'C_III_OutdoorWoodenFlooring' };
+export const STAGES = [
+  { rooms: ['O'], roof: 'C_O_ROOF', site: 'SITE_CO', ponds: ['CO'],
+    walls: ['C_O_WALL_S_WN', 'C_O_WALL_N_DR', 'C_O_WALL_E_PL', 'C_O_WALL_W_PL'] },
+  { rooms: ['O', 'I'], roof: 'C_I_ROOF', site: 'SITE_CI', ponds: ['CO', 'CI'],
+    walls: ['C_O_WALL_S_WN', 'C_O_WALL_N_DR', 'C_O_WALL_W_PL', 'C_I_WALL_S_PL', 'C_I_WALL_N_PL', 'C_I_WALL_E_WN'] },
+  { rooms: ['O', 'I', 'II'], roof: 'C_II_ROOF', site: 'SITE_CII', ponds: ['CO', 'CI', 'CII'],
+    walls: ['C_O_WALL_S_WN', 'C_O_WALL_N_DR', 'C_O_WALL_W_PL', 'C_I_WALL_N_PL', 'C_I_WALL_E_WN', 'C_II_WALL_S_WN', 'C_II_WALL_E_PL', 'C_II_WALL_W_PL'] },
+  { rooms: ['O', 'I', 'II', 'III'], roof: 'C_II_ROOF', site: 'SITE_CII', ponds: ['CO', 'CI', 'CII'],
+    walls: ['C_O_WALL_S_WN', 'C_O_WALL_N_DR', 'C_O_WALL_W_PL', 'C_I_WALL_N_PL', 'C_I_WALL_E_WN', 'C_II_WALL_S_WN', 'C_II_WALL_E_PL', 'C_III_WALL_E_DR'] },
+];
+const stageOf = n => STAGES[Math.min(STAGES.length, Math.max(1, n || 1)) - 1];
+// 建好的格子，给外面两个视图摆相机用。
+export const builtCells = n => stageOf(n).rooms.map(r => ({ cell: CELL[r] }));
+const matches = (list, part) => list.some(n => (n.endsWith('*') ? part?.startsWith(n.slice(0, -1)) : n === part));
+export const areaOf = part => Object.keys(AREAS).find(a => matches(AREAS[a], part)) ?? null;
 
 // 画面比 Qi 的 scene 窄时放大竖向视角，保住左右的范围。
-export function fitFov(aspect) {
-  if (aspect >= FRAME) return FOV;
-  return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * FRAME / aspect));
+export function fitFov(aspect, fov) {
+  if (aspect >= FRAME) return fov;
+  return THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov / 2)) * FRAME / aspect));
 }
 
 // 有些面绕向和法线不一致，双面材质下会变黑。逐三角形按法线翻过来。
@@ -63,6 +108,7 @@ export async function loadRoom(url, layoutUrl) {
   const [gltf, layout] = await Promise.all([loader.loadAsync(url), fetch(layoutUrl).then(r => r.json())]);
   const root = gltf.scene;
   root.updateMatrixWorld(true);
+  // 零件的世界书编号（Qi 12/01）：构建时从名字里拿出来了，名字就是 STEREO，编号在 userData.is（"2.3.2"）。
   // 导出器会在外面套几层只有一个孩子的节点，一直往下剥到零件那一层。
   let assembly = root;
   while (assembly.children.length === 1) assembly = assembly.children[0];
@@ -74,57 +120,240 @@ export async function loadRoom(url, layoutUrl) {
       if (!m.isMesh) return;
       fixWinding(m.geometry, seen);
       m.castShadow = m.receiveShadow = !NO_SHADOW.test(m.material.name);
+      const { env, ...props } = MAT_OVERRIDE[m.material.name] ?? {};
+      Object.assign(m.material, props);
+      if (env != null) m.material.userData.env = env;
       // 墙和屋顶要单独淡入淡出，材质各拿一份。
-      if (/^(WALL_|ROOF_)/.test(name)) m.material = m.material.clone();
+      if (isShell(name)) m.material = m.material.clone();
       m.userData.opacity = m.material.opacity;
       m.userData.transparent = m.material.transparent;
       m.userData.depthWrite = m.material.depthWrite;
     });
   }
 
-  const glow = { bulb: new Set(), glass: new Set() };
+  const glow = { bulb: new Set(), glass: new Set(), pagu: [], screen: [] };
+  // 板边的宝丽来（Qi 12/01）：是还没显影的相纸，不发光（模型里用的是发光的屏幕材质）。
+  parts.Cork_Message_Board?.traverse(p => p.name.startsWith('Polaroid') && p.traverse(m => {
+    if (!m.isMesh || !m.material.emissive) return;
+    m.material = m.material.clone();
+    m.material.emissive.setScalar(0);
+    m.material.emissiveMap = null;
+  }));
+  // PAGU 的材质有的和别的零件共用，发光前各拿一份。
+  for (const p of [parts.PAGU, parts.PAGU_1]) p?.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); glow.pagu.push(m); } });
   const bulbBox = new THREE.Box3();
   root.traverse(m => {
     if (!m.isMesh) return;
-    if (m.material.name === 'MAT_LAMP_GLASS_GLOW') { glow.bulb.add(m); bulbBox.expandByObject(m); }
+    // 第一版台灯叫 MAT_LAMP_GLASS_GLOW，11/10 的新台灯叫 MAT_LAMP_BULB_GLOW。
+    if (/^MAT_LAMP_(GLASS|BULB)_GLOW$/.test(m.material.name)) { glow.bulb.add(m); bulbBox.expandByObject(m); }
     if (m.material.name === 'MAT_GLASS_WIN') glow.glass.add(m);
   });
-  // 台灯：一盏聚光灯从灯头往下，照亮那一片桌面。
+  // 电脑（Qi 12/01）：笔记本 MAC。0 合着（MAC_Top_MAC_Closed）；打开（MAC_Top_MAC_Open）以后屏幕是 1 Claude 小螃蟹或 2 email，自己发光。
+  // three 读名字时重名的后面加 _1，所以屏幕按名字开头找。
+  const lid = n => parts.MAC?.getObjectByName(n);
+  const face = (obj, n) => obj?.children.find(c => c.name === n || c.name.startsWith(`${n}_`));
+  const closed = lid('MAC_Top_MAC_Closed'), opened = lid('MAC_Top_MAC_Open');
+  const screen = { closed, opened, faces: { 1: face(opened, 'Claude'), 2: face(opened, 'Email') } };
+  for (const f of Object.values(screen.faces)) f?.traverse(m => {
+    if (!m.isMesh) return;
+    m.material = m.material.clone();
+    m.material.emissive = new THREE.Color(0xffffff);
+    m.material.emissiveMap = m.material.map ?? null;
+    m.material.emissiveIntensity = SCREEN_GLOW;
+    m.castShadow = false;
+  });
+  // 合着的那半边里也有两块屏，一直藏着。
+  for (const n of ['Claude', 'Email']) { const f = face(closed, n); if (f) f.visible = false; }
+  setScreen({ screen }, 0);
+  // 台灯：一盏聚光灯从灯头打到桌上，光圈盖住 AGENDA、碰到键盘左边（Qi 11/24 圈的，中心在 AGENDA 往窗户 12 cm）。
   const bulb = bulbBox.getCenter(new THREE.Vector3());
-  const spot = new THREE.SpotLight(0xffffff, 0, 1.8, THREE.MathUtils.degToRad(34), 0.6, 1.5);
+  const agenda = parts.AGENDA ? new THREE.Box3().setFromObject(parts.AGENDA).getCenter(new THREE.Vector3()) : null;
+  const aim = agenda?.add(new THREE.Vector3(-0.016, 0, 0.118)) ?? new THREE.Vector3(bulb.x + 0.12, 1.08, bulb.z - 0.18);
+  // 11/24 Qi 说射灯感太弱：看得出一圈光，边半虚。
+  const spot = new THREE.SpotLight(0xffffff, 0, 1.8, THREE.MathUtils.degToRad(42), 0.5, 1.5);
   spot.position.copy(bulb);
-  spot.target.position.set(bulb.x + 0.12, 1.08, bulb.z - 0.18);
+  spot.target.position.copy(aim);
   spot.castShadow = true;
   spot.shadow.mapSize.setScalar(1024);
   spot.shadow.bias = -0.0005;
+  // 桌面离灯头只有二十几厘米，比默认的近裁面（0.5 m）还近，会被当成不挡光，光就漏到地毯上。
+  spot.shadow.camera.near = 0.02;
   root.add(spot, spot.target);
 
   const cameras = Object.fromEntries(Object.entries(layout.cameras).map(([k, c]) => [k, toPose(c)]));
-  return { root, assembly, parts, glow, spot, cameras, extras: new THREE.Group() };
+  // 零件在哪一格（按中心）。不在建好的房间里的家具不显示。
+  const cells = {};
+  for (const [name, obj] of Object.entries(parts)) {
+    const c = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
+    cells[name] = [Math.round(c.x / PITCH), Math.round(-c.z / PITCH)];
+  }
+  // 吸顶灯（Qi 12/01）：不显示实体，是屋里泛光源的占位。开灯时每间建好的房间在这里亮一盏。
+  const ambient = Object.keys(parts).filter(n => n.startsWith('IndoorAmbientLight'))
+    .map(n => ({ cell: cells[n], at: new THREE.Box3().setFromObject(parts[n]).getCenter(new THREE.Vector3()) }));
+  // 墙：C_房间_WALL_方位_类型 → 完整版、剖开版。
+  const walls = {};
+  for (const name of Object.keys(parts)) {
+    const m = name.match(/(C_(?:O|I|II|III)_WALL_[NSEW]_(?:WN|DR|PL))(_BROKEN)?$/);
+    if (m) (walls[m[1]] ??= {})[m[2] ? 'broken' : 'full'] = name;
+  }
+  // 门：书房北墙里那扇（DOOR_D0…）。只有它能进屋。
+  let door = null;
+  parts[walls.C_O_WALL_N_DR?.full]?.traverse(o => { if (!door && o.name.startsWith('DOOR_D0')) door = o; });
+  return { root, assembly, parts, glow, spot, screen, cameras, layout, cells, ambient, walls, door, extras: new THREE.Group() };
+}
+
+// 电脑：0 合着，1 开着、Claude 屏，2 开着、email 屏。
+export function setScreen(room, n) {
+  const { closed, opened, faces } = room.screen;
+  if (closed) closed.visible = !n;
+  if (opened) opened.visible = !!n;
+  for (const [k, f] of Object.entries(faces)) if (f) f.visible = Number(k) === n;
+}
+
+// 书脊上的一片面，贴在书外面 0.5 mm，用来印书名和勾边。按书自己的方向量，斜放的也贴得住：
+// 最薄的一边是书脊的宽，最长的一边是高，剩下那个方向里朝着书架相机的一面就是书脊。
+const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)];
+function makeSpine(room, obj) {
+  const inv = obj.matrixWorld.clone().invert(), box = new THREE.Box3(), v = new THREE.Vector3(), m4 = new THREE.Matrix4();
+  obj.traverse(m => {
+    if (!m.isMesh) return;
+    m4.multiplyMatrices(inv, m.matrixWorld);
+    const p = m.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) box.expandByPoint(v.fromBufferAttribute(p, i).applyMatrix4(m4));
+  });
+  const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+  // 换到世界里的三条边：方向和长度（模型外面有缩放）。
+  const scale = obj.getWorldScale(new THREE.Vector3());
+  const edges = AXES.map((a, i) => ({ w: a.clone().transformDirection(obj.matrixWorld), len: size.getComponent(i) * scale.getComponent(i) }))
+    .sort((a, b) => a.len - b.len);
+  const [thick, deep, tall] = edges;
+  const c = center.applyMatrix4(obj.matrixWorld);
+  if (tall.w.y < 0) tall.w.negate();
+  const eye = room.cameras[VIEWS.desk.camera]?.eye ?? new THREE.Vector3();
+  if (deep.w.dot(v.subVectors(eye, c)) < 0) deep.w.negate();
+  const right = new THREE.Vector3().crossVectors(tall.w, deep.w);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(thick.len, tall.len), new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, colorWrite: false, roughness: 1 }));
+  mesh.name = `SPINE_${obj.name}`;
+  mesh.receiveShadow = true;
+  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, tall.w, deep.w));
+  mesh.position.copy(c).addScaledVector(deep.w, deep.len / 2 + 0.0005);
+  room.root.attach(mesh);
+  return mesh;
+}
+
+// 印书名（Qi 11/24）：中文从上往下一个字一个字排，西文横着转过来，从上往下读。放不下就缩小，再放不下断成两行。
+function printSpine(mesh, title, color, ink) {
+  const key = title ? `${title}|${color}|${ink}` : '';
+  if (mesh.userData.key === key) return;
+  mesh.userData.key = key;
+  const mat = mesh.material;
+  mat.map?.dispose();
+  mat.map = null;
+  mat.colorWrite = !!key;
+  mat.needsUpdate = true;
+  if (!key) return;
+  const { width: w, height: h } = mesh.geometry.parameters;
+  const H = 1024, W = Math.round(H * w / h), cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), long = H * 0.86, wide = W * 0.8;
+  const font = px => { g.font = `${px}px Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif`; };
+  // 浅色的书印深字。
+  const k = new THREE.Color(color);
+  g.fillStyle = ink ?? (0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b > 0.36 ? '#2a2420' : '#fff6e6');
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  if (/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u.test(title) && !/[a-z]{3}/i.test(title)) {
+    const ch = [...title], px = Math.min(W * 0.62, long / ch.length / 1.12);
+    font(px);
+    ch.forEach((x, i) => g.fillText(x, W / 2, H / 2 + (i - (ch.length - 1) / 2) * px * 1.12));
+  } else {
+    font(100);
+    const fit = lines => Math.min(W * 0.58, wide / lines.length / 1.05, ...lines.map(l => long / g.measureText(l).width * 100));
+    const words = title.split(' ');
+    // 断两行时挑两行最齐的断法。
+    const longer = lines => Math.max(...lines.map(l => g.measureText(l).width));
+    const two = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(' '), words.slice(i + 1).join(' ')]).sort((x, y) => longer(x) - longer(y))[0];
+    const best = two && fit(two) > fit([title]) * 1.05 ? two : [title];
+    const px = fit(best);
+    font(px);
+    g.translate(W / 2, H / 2);
+    g.rotate(Math.PI / 2);
+    best.forEach((l, i) => g.fillText(l, 0, (i - (best.length - 1) / 2) * px * 1.05));
+  }
+  mat.map = new THREE.CanvasTexture(cv);
+  mat.map.colorSpace = THREE.SRGBColorSpace;
+  mat.map.anisotropy = 8;
+  mat.color.setScalar(CLOTH_LIFT);
+}
+
+// 书架（RD_3，Qi 11/24 书由代码上色）：文件夹里的书都印书名。在读的和读过的封面染成自己的颜色（Qi 11/25），没读的白封皮灰字。
+// 书按 slot 从最上面一排、从左往右放（12/01 的模型里书都叫 BOOK_void，没有单独起名的了）。返回 书的编号 → { 零件名, 勾哪一片 }。
+// 三角架上那两本 BOOK_big 是摆设，不算。
+export function colorBooks(room, books) {
+  room.books ??= Object.entries(room.parts).filter(([n]) => n.startsWith('BOOK_void')).map(([name, obj]) => {
+    const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()), covers = [];
+    obj.traverse(m => {
+      if (!m.isMesh) return;
+      for (let x = m; x && x !== obj; x = x.parent) if (x.name.startsWith('BOOK_COVER')) { covers.push({ m, plain: m.material }); break; }
+    });
+    const spine = makeSpine(room, obj);
+    // 书一本挨一本，勾整本会把藏在里面的轮廓也勾出来：立着的只勾书脊，斜放的勾整本。
+    return { name, covers, spine, edge: size.x < 0.05 ? spine : obj, row: Math.round(c.y * 10), x: c.x };
+  }).sort((a, b) => b.row - a.row || b.x - a.x);
+  const names = room.books.map(b => b.name);
+  const at = new Map(), paint = new Map();
+  for (const b of books) {
+    const name = names[b.slot];
+    if (name) { at.set(b.id, { name, edge: room.books.find(x => x.name === name).edge }); paint.set(name, b); }
+  }
+  for (const { name, covers, spine } of room.books) {
+    const b = paint.get(name), dyed = b && (b.read || b.reading), color = b && (dyed ? b.color : BLANK.cover);
+    printSpine(spine, b?.title, color, !b || dyed ? undefined : BLANK.ink);
+    for (const c of covers) {
+      c.m.material = c.plain;
+      if (!color) continue;
+      c.cloth ??= c.plain.clone();
+      c.cloth.color.set(color).multiplyScalar(CLOTH_LIFT);
+      c.m.material = c.cloth;
+    }
+  }
+  return at;
 }
 
 const hasMesh = obj => { let found = false; obj?.traverse(m => { found ||= m.isMesh; }); return found; };
 
-// 此刻该显示哪些零件。s = { view, plots, soil, drawerOpen, unread, curtain }
+// 此刻该显示哪些零件。s = { view, stage, drawerOpen, unread, curtain }
+// 墙：整间视图从东北往里看，北墙、东墙用剖开版，南墙、西墙完整；外面和近景都完整，带屋顶。
 export function visibleParts(room, s) {
-  const shell = VIEWS[s.view].shell;
-  const built = id => s.plots.some(p => p.id === id && p.state === 'room');
-  // 墙洞版导出是空的话先留着原来的墙，不让房子破一个大洞。
-  const swap = (id, open, plain) => (built(id) && hasMesh(room.parts[open]) && hasMesh(room.parts[`${open}_BROKEN`]) ? open : plain);
-  const east = swap('B1', 'WALL_OPEN_E', 'WALL_PLAIN_E');
-  const south = swap('B3', 'WALL_OPEN_S', 'WALL_WIN_S');
-  const shown = shell === 'intero'
-    ? ['WALL_DOOR_N', south, east, 'WALL_PLAIN_W', 'ROOF_E', 'ROOF_W']
-    // 整间视图从东北往里看：北墙、东墙剖开，背后的南墙、西墙保持完整。
-    : ['WALL_DOOR_N_BROKEN', south, `${east}_BROKEN`, 'WALL_PLAIN_W'];
+  const st = stageOf(s.stage), shell = VIEWS[s.view].shell;
+  const cut = key => shell === 'broken' && /_WALL_[NE]_/.test(key) && room.walls[key]?.broken;
+  const shown = st.walls.map(k => (cut(k) ? room.walls[k].broken : room.walls[k]?.full));
+  if (shell === 'intero') shown.push(st.roof);
+  shown.push(st.site, ...st.ponds.map(p => `FlowerPond__${p}`), ...st.rooms.map(r => FLOOR[r]));
   // 抽屉只在书桌近景里能拉开。
   const open = s.view === 'desk' && s.drawerOpen;
-  shown.push('FLOOR__F0', s.curtain, open ? 'DRAWER_OPEN' : 'DRAWER_CLOSED');
+  shown.push(open ? 'DRAWER_OPEN' : 'DRAWER_CLOSED');
   if (open) shown.push(s.unread ? 'SITCKER_MARKED' : 'SITCKER_BLANK');
-  for (const p of s.plots) if (p.id) shown.push(`FOUNDATION__${p.id}`);
-  for (let i = 0; i < s.soil; i++) shown.push(`SITE__S${String(i).padStart(2, '0')}`);
-  for (const name of Object.keys(room.parts)) if (!MANAGED.test(name)) shown.push(name);
-  return new Set(shown.filter(n => room.parts[n]));
+  // 两只 Pagu（Qi 12/01）：咖啡桌近景里是门边那只（PAGU_1），别的视图是书架边那只（PAGU）。
+  shown.push(s.view === 'coffee' ? 'PAGU_1' : 'PAGU');
+  // 别的零件：在建好的房间里就显示。门口的台阶跟着书房。
+  const built = new Set(st.rooms.map(r => CELL[r].join(',')));
+  for (const name of Object.keys(room.parts)) {
+    if (!MANAGED.test(name) && (built.has(room.cells[name].join(',')) || name === 'Step_C0')) shown.push(name);
+  }
+  return new Set(shown.filter(n => n && room.parts[n]));
+}
+
+// 窗帘（Is.2.0）：在每面带窗的墙里面。所有窗帘一个状态，跟着 Pagu 拉的走（state.curtain：CURTAIN_0 放下 / CURTAIN_1 拉起）。
+// 以后长出别的房间，它们的窗帘也照这一个状态，不另设工具（Qi 12/01）。
+export function dress(room, s) {
+  for (const [key, w] of Object.entries(room.walls)) {
+    const obj = room.parts[w.full];
+    if (!obj || !/_WN$/.test(key)) continue;
+    const want = s.curtain;
+    // 几面墙里的窗帘同名，three.js 会给后面的加 _1、_2，所以按前缀认。
+    obj.traverse(c => { for (const n of ['CURTAIN_0', 'CURTAIN_1']) if (c.name === n || c.name.startsWith(`${n}_`)) c.visible = n === want; });
+  }
 }
 
 export function show(room, names) {
@@ -142,20 +371,9 @@ export function setFade(obj, f) {
   });
 }
 
-// 模型里的地基用完以后，克隆 B0 摆到新格子上。
-export function placeClones(room, plots) {
-  room.extras.clear();
-  const b0 = room.parts.FOUNDATION__B0;
-  for (const p of plots.filter(x => !x.id)) {
-    const c = b0.clone(true);
-    c.applyMatrix4(b0.parent.matrixWorld);
-    c.applyMatrix4(new THREE.Matrix4().makeTranslation(p.cell[0] * PITCH, 0, -p.cell[1] * PITCH));
-    room.extras.add(c);
-  }
-}
-
 // 台灯：聚光灯 + 灯泡发光 + 门窗玻璃同色，都跟着亮度走。
-export function setLamp(room, lamp) {
+// 现在一直是夜里（RD_3）：fluo 是屋里开没开灯，开了玻璃再加上日光灯的冷白。PAGU 一直发一点橙光。
+export function setLamp(room, lamp, fluo = 0) {
   const on = !!lamp?.on;
   const b = on ? (lamp.brightness ?? 0.5) : 0;
   const color = new THREE.Color(on ? lamp.color ?? 'orange' : 0x000000);
@@ -165,19 +383,35 @@ export function setLamp(room, lamp) {
     m.material.emissive.copy(color);
     m.material.emissiveIntensity = LAMP.bulb * b;
   }
+  const glass = color.clone().multiplyScalar(LAMP.glass * b).add(new THREE.Color(FLUO.color).multiplyScalar(FLUO.glass * fluo));
   for (const m of room.glow.glass) {
-    m.material.emissive.copy(color);
-    m.material.emissiveIntensity = LAMP.glass * b;
-    m.userData.opacity = on ? 0.3 + 0.5 * b : 0.3;
+    m.material.emissive.copy(glass);
+    m.material.emissiveIntensity = 1;
+    m.userData.opacity = 0.3 + Math.min(0.5, 0.5 * b + 0.3 * fluo);
     m.material.opacity = m.userData.opacity;
+  }
+  for (const m of room.glow.pagu) {
+    m.material.emissive = new THREE.Color(PAGU_GLOW.color);
+    m.material.emissiveIntensity = PAGU_GLOW.strength;
   }
 }
 
-// 相机落点。外面两个视图：格子多了往后退，对准所有格子的中心。近景就用 Qi 的 scene。
-export function cameraPose(room, view, plots) {
+// 相机落点。外面两个视图：格子多了往后退，对准所有格子的中心（plots 是建好的格子，builtCells）。近景就用 Qi 的 scene。
+// portrait：手机竖屏。近景就转过去对准主角，眼睛位置不动（RD_3）。
+export function cameraPose(room, view, plots, portrait = false) {
   const base = room.cameras[VIEWS[view].camera];
   const pose = { eye: base.eye.clone(), quat: base.quat.clone() };
-  if (VIEWS[view].zoom) return pose;
+  if (VIEWS[view].zoom) {
+    const list = VIEWS[view].subject ?? [];
+    const subject = Object.keys(room.parts).filter(n => matches(list, n)).map(n => room.parts[n]);
+    if (portrait && subject.length) {
+      const box = new THREE.Box3();
+      for (const o of subject) box.expandByObject(o);
+      const look = new THREE.Matrix4().lookAt(pose.eye, box.getCenter(new THREE.Vector3()), new THREE.Vector3(0, 1, 0));
+      pose.quat.setFromRotationMatrix(look);
+    }
+    return pose;
+  }
   const n = plots.length || 1;
   const c = plots.reduce((a, p) => a.add(new THREE.Vector3(p.cell[0] * PITCH, 0, -p.cell[1] * PITCH)), new THREE.Vector3()).divideScalar(n);
   const back = new THREE.Vector3(0, 0, 1).applyQuaternion(base.quat).multiplyScalar((n - 1) * 3.5);
