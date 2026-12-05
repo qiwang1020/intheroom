@@ -1,0 +1,116 @@
+/* 通知中心（Qi 12/05，照她 iPhone 锁屏）：顶上一条细细的表盘条，点或往下拖展开。展开以后磨砂的深色，两只表盘各配天气，下面一张张通知。 */
+#nc-strip { position: fixed; z-index: 3; top: max(14px, env(safe-area-inset-top)); left: calc(var(--left-now, 0px) + 14px);
+  display: flex; align-items: center; gap: 9px; height: 26px; padding: 0 9px 0 7px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px;
+  background: rgba(10, 14, 24, .38); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  color: #fff; font: 400 13px/1 var(--font); letter-spacing: .02em; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  transition: left .4s, opacity .25s, background .2s; text-shadow: 0 0 4px rgba(0, 0, 0, .4); }
+#nc-strip:hover { background: rgba(255, 255, 255, .2); }
+#nc-strip .nc-mini { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+#nc-strip .nc-chev { width: 9px; height: 6px; opacity: .75; }
+#nc-strip .nc-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--pagu, #f0a050); margin: 0 -3px 0 -2px; box-shadow: 0 0 4px rgba(240, 160, 80, .8); }
+body.nc-on #nc-strip { opacity: 0; pointer-events: none; }
+/* 手机上聊天拉开时让一让。 */
+@media (max-width: 760px) { body.sheet-up #nc-strip { opacity: 0; pointer-events: none; } }
+
+/* 表盘：白天白底黑针，夜里黑底白针（跟 iPhone 的世界时钟一样），秒针用 Pagu 的橙。 */
+.nc-face .dial { fill: #f4f1ea; }
+.nc-face line { stroke: #1d1b18; }
+.nc-face line.small { stroke: rgba(29, 27, 24, .45); }
+.nc-face text { fill: #1d1b18; font: 400 11px Helvetica, Arial, sans-serif; }
+.nc-face .pin { fill: #1d1b18; }
+.nc-face line.sec { stroke: #e8833a; }
+.nc-face .pin2 { fill: #e8833a; }
+.nc-face.night .dial { fill: #16181d; stroke: rgba(255, 255, 255, .25); stroke-width: 1; }
+.nc-face.night line { stroke: #fff; }
+.nc-face.night line.small { stroke: rgba(255, 255, 255, .45); }
+.nc-face.night text { fill: #fff; }
+.nc-face.night .pin { fill: #fff; }
+.nc-face.night line.sec { stroke: #f0a050; }
+#nc-strip .nc-face .dial { fill: rgba(255, 255, 255, .92); }
+#nc-strip .nc-face.night .dial { fill: rgba(0, 0, 0, .55); stroke: rgba(255, 255, 255, .8); stroke-width: 5; }
+
+#nc { position: fixed; inset: 0; z-index: 6; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  background: linear-gradient(180deg, rgba(8, 14, 28, .72), rgba(14, 26, 44, .6) 55%, rgba(30, 24, 40, .62));
+  backdrop-filter: blur(22px) saturate(1.3); -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  color: #fff; font: 400 16px/1.35 var(--font);
+  transform: translateY(-100%); opacity: .6; visibility: hidden; transition: transform .42s cubic-bezier(.2, .8, .2, 1), opacity .3s, visibility 0s .42s; }
+#nc::-webkit-scrollbar { display: none; }
+#nc.on { transform: none; opacity: 1; visibility: visible; transition: transform .42s cubic-bezier(.2, .8, .2, 1), opacity .3s; }
+#nc .nc-inner { width: min(460px, 100%); margin: 0 auto; padding: calc(max(14px, env(safe-area-inset-top)) + 16px) 16px calc(max(10px, env(safe-area-inset-bottom)) + 10px);
+  min-height: 100%; display: flex; flex-direction: column; }
+#nc .muted { color: rgba(255, 255, 255, .6); }
+#nc-date { margin: 0 0 18px; text-align: center; font-size: 21px; font-weight: 500; letter-spacing: .06em; }
+
+#nc-clocks { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.nc-clock { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+.nc-clock .nc-face { width: min(132px, 36vw); height: auto; aspect-ratio: 1; margin-bottom: 10px; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, .35)); }
+.nc-city { margin: 0 0 6px; font-size: 17px; font-weight: 500; display: flex; gap: 6px; align-items: baseline; justify-content: center; flex-wrap: wrap; }
+.nc-city .muted { font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+#nc-change { border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-bottom: 1px dashed rgba(255, 255, 255, .45); }
+#nc-change span { font-size: .7em; opacity: .7; }
+.nc-w { margin: 1px 0; font-size: 15px; display: flex; align-items: center; gap: 5px; justify-content: center; }
+.nc-w.alert { color: #ffd479; }
+.nc-w.small { font-size: 12px; margin-top: 4px; }
+.nc-sky { width: 20px; height: 20px; }
+.nc-temp { font-size: 18px; font-variant-numeric: tabular-nums; }
+
+#nc-pick { margin: 16px 0 0; padding: 12px; border-radius: 18px; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .18); }
+.nc-search { display: flex; gap: 8px; }
+.nc-search input { flex: 1; min-width: 0; border: 1px solid rgba(255, 255, 255, .25); border-radius: 10px; background: rgba(0, 0, 0, .2); color: #fff; padding: 7px 10px; font: inherit; font-size: 16px; }
+.nc-btn { border: 1px solid rgba(255, 255, 255, .3); border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; padding: 4px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.nc-btn:hover { background: rgba(255, 255, 255, .25); }
+.nc-hint { margin: 8px 2px 4px; font-size: 13px; color: rgba(255, 255, 255, .65); }
+.nc-hint.err { color: #ffb4a8; }
+.nc-results { display: grid; gap: 2px; margin-bottom: 6px; }
+.nc-place { text-align: left; border: 0; border-radius: 8px; background: none; color: #fff; padding: 6px 8px; font: inherit; font-size: 15px; cursor: pointer; }
+.nc-place:hover { background: rgba(255, 255, 255, .15); }
+
+.nc-head { display: flex; align-items: center; justify-content: space-between; margin: 30px 4px 12px; }
+.nc-head h2 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: .04em; }
+#nc-clear { min-width: 34px; height: 34px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .14); color: #fff;
+  font: 300 22px/1 var(--font); cursor: pointer; padding: 0 10px; transition: background .2s, min-width .2s; }
+#nc-clear.armed { font-size: 14px; min-width: 64px; background: rgba(255, 255, 255, .3); }
+#nc-clear:hover { background: rgba(255, 255, 255, .26); }
+
+#nc-list { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.nc-empty { text-align: center; margin: 26px 0; color: rgba(255, 255, 255, .55); font-size: 15px; }
+.nc-group.open { display: flex; flex-direction: column; gap: 8px; }
+.nc-ghead { display: flex; justify-content: space-between; align-items: center; margin: 2px 6px 0; font-size: 15px; font-weight: 500; }
+.nc-ghead button { border: 0; border-radius: 999px; background: rgba(255, 255, 255, .16); color: #fff; font: inherit; font-size: 13px; padding: 3px 11px; margin-left: 6px; cursor: pointer; }
+.nc-card-wrap { position: relative; transition: opacity .2s, transform .22s, max-height .22s; }
+.nc-card-wrap.g1 { padding-bottom: 9px; } .nc-card-wrap.g2 { padding-bottom: 17px; }
+.nc-card-wrap.out { opacity: 0; transform: translateX(-60%); }
+.nc-card { position: relative; z-index: 2; display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 22px; cursor: pointer;
+  background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 6px 22px rgba(0, 0, 0, .18);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); touch-action: pan-y; transition: transform .25s, background .2s; outline-offset: 2px; }
+.nc-card-wrap.dragging .nc-card { transition: none; }
+.nc-card:hover { background: rgba(255, 255, 255, .22); }
+.nc-ghost { position: absolute; z-index: 1; left: 12px; right: 12px; bottom: 0; height: 26px; border-radius: 0 0 18px 18px;
+  background: rgba(255, 255, 255, .13); border: 1px solid rgba(255, 255, 255, .14); border-top: 0; clip-path: inset(17px -2px -2px -2px); }
+.nc-card-wrap.g2 .nc-ghost.n1 { bottom: 8px; }
+.nc-ghost.n2 { left: 26px; right: 26px; z-index: 0; background: rgba(255, 255, 255, .08); }
+.nc-icon { position: relative; flex: none; width: 40px; height: 40px; border-radius: 10px; margin-top: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.nc-icon svg { display: block; width: 100%; height: 100%; }
+.nc-badge { position: absolute; top: -7px; right: -7px; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px; background: #fff; color: #1d1b18;
+  font-size: 12px; line-height: 19px; text-align: center; font-weight: 500; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+.nc-text { flex: 1; min-width: 0; }
+.nc-top { margin: 0; display: flex; gap: 8px; align-items: baseline; }
+.nc-top b { flex: 1; min-width: 0; font-weight: 600; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nc-when { flex: none; font-size: 13px; color: rgba(255, 255, 255, .62); }
+.nc-body { margin: 2px 0 0; font-size: 15.5px; color: rgba(255, 255, 255, .92); overflow-wrap: anywhere; white-space: pre-line;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nc-more { margin: 3px 0 0; font-size: 13px; color: rgba(255, 255, 255, .6); }
+/* 叉：电脑上鼠标移上去才出来（像 Mac 的通知），手机上往左划。 */
+.nc-x { position: absolute; top: -7px; left: -7px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .3);
+  background: rgba(40, 44, 54, .9); color: #fff; font: 300 15px/1 var(--font); padding: 0; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.nc-card:hover .nc-x, .nc-card:focus-within .nc-x, .nc-card:focus-visible .nc-x { opacity: 1; }
+@media (hover: none) { .nc-x { display: none; } }
+
+.nc-handle { flex: none; align-self: center; width: 140px; height: 28px; margin-top: 22px; border: 0; background: none; cursor: pointer; position: relative; }
+.nc-handle::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 5px; margin-top: -2.5px; border-radius: 3px; background: rgba(255, 255, 255, .85); }
+
+@media (min-width: 761px) {
+  #nc-strip { height: 22px; font-size: 12px; top: max(14px, env(safe-area-inset-top)); }
+  #nc .nc-inner { padding-top: 46px; }
+}
+@media (prefers-reduced-motion: reduce) { #nc, #nc.on, .nc-card, .nc-card-wrap { transition: none; } }

@@ -2,11 +2,12 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>屋子</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600&display=swap">
+<link rel="stylesheet" href="notify.css">
 <style>
   /* 界面（Qi 11/09 RD_1，11/10 回答，11/10 RD_3）：
      字 14pt = 19px，系统自带细黑体，英文 Helvetica（Windows 上是 Arial）。
@@ -27,7 +28,7 @@
   button, input, textarea { font: inherit; color: inherit; }
 
   #stage { position: fixed; inset: 0; background: #03050c; }
-  #stage canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+  #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   #stage canvas.hot { cursor: pointer; }
   #loading { position: absolute; inset: 0; display: grid; place-items: center; color: #8a8fa0; }
 
@@ -40,6 +41,7 @@
   .pill.arrow { width: 24px; min-width: 0; padding: 0; border: 0; box-shadow: none; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .6)); }
   .pill.arrow svg { width: 24px; height: 24px; display: block; }
   .pill.arrow:hover { background: none; opacity: .65; }
+  .pill .ic { display: none; }
   #main { left: calc((100% - var(--side-now)) / 2); transform: translateX(-50%); }
   #prev { left: 16px; }
   #next { right: calc(var(--side-now) + 16px); }
@@ -48,6 +50,10 @@
   /* 音响的播放/暂停（Qi 11/25）：每个视图顶上中间都有，歌单里有歌才出来。 */
   #music { top: max(16px, env(safe-area-inset-top)); bottom: auto; left: calc(var(--left-now) + (100% - var(--side-now) - var(--left-now)) / 2); transform: translateX(-50%); }
 
+  /* 第一次在手机上进到能拖的画面，提示一下（Qi 12/05）。 */
+  #pan-hint { position: absolute; left: 50%; top: 50%; z-index: 2; transform: translate(-50%, -50%); padding: 6px 14px; border-radius: 999px; background: rgba(0, 0, 0, .45);
+    color: #fff; font-size: 15px; pointer-events: none; white-space: nowrap; animation: hint 3.2s ease forwards; }
+  @keyframes hint { 0% { opacity: 0; } 12%, 70% { opacity: 1; } 100% { opacity: 0; } }
   .crab { position: absolute; z-index: 3; font-size: 32px; pointer-events: none; animation: rise 1.6s ease-out forwards; }
   @keyframes rise { from { transform: translate(-50%, -50%); opacity: 1; } to { transform: translate(-50%, -190%); opacity: 0; } }
 
@@ -189,22 +195,83 @@
     padding: 24px 22px 32px; transition: transform .4s, opacity .4s; transform: translateX(-100%); opacity: 0; pointer-events: none;
     --ink: var(--fg); --muted: var(--fg2); --line: rgba(255, 255, 255, .16); }
   body.stereo-on #stereo { transform: none; opacity: 1; pointer-events: auto; }
-  #stereo h1 { margin: 0 0 14px; display: flex; align-items: center; justify-content: space-between; letter-spacing: .08em; }
+  /* 音响的样子（Qi 12/05 第 2 条，照 Spotify 和锁屏的播放卡）：上面是正在放的（封面、歌名、进度、三个键），下面是队列。
+     电脑在左边，手机从底下出来；手机上多一页「跟 Pagu 点歌」，就是聊天窗口搬进来。封面用 YouTube 的缩略图，放起来以后换成播放器本身。 */
+  #stereo { display: flex; flex-direction: column; }
+  #stereo h1 { flex: none; margin: 0 0 16px; display: flex; align-items: center; justify-content: space-between; letter-spacing: .08em; }
   #stereo h1 .close { color: var(--muted); }
-  #player-box { margin-bottom: 16px; }
-  #player-box iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; }
-  #stereo p { margin: 2px 0; }
-  #stereo .who-Pagu { color: var(--pagu); }
-  .song { display: flex; flex-direction: column; width: 100%; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
-  .song:hover, .song.on { color: #fff; }
-  .song-row { display: flex; align-items: flex-start; gap: 8px; }
-  .song-row .close { font-size: 1.1em; padding: 0 2px; }
+  #stereo p { margin: 0; }
+  #stereo .who-Pagu { color: var(--pagu); } #stereo .who-Qi { color: var(--qi); }
+  .st-cover { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #1a1714 center / cover no-repeat;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .45); margin-bottom: 16px; flex: none; }
+  .st-cover .disc { position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1; height: auto; transform: translate(-50%, -50%); }
+  .st-cover.has-art .disc { display: none; }
+  #player-box { position: absolute; inset: 0; margin: 0; }
+  #player-box iframe { display: block; width: 100%; height: 100%; border: 0; }
+  .disc { border-radius: 50%; position: relative;
+    background: radial-gradient(circle, #f0a050 0 15%, #2a1d12 15.5% 17%, #151311 17.5% 100%), repeating-radial-gradient(circle, rgba(255, 255, 255, .06) 0 1px, transparent 1px 3px);
+    background-blend-mode: screen; box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 4px 14px rgba(0, 0, 0, .4); }
+  .disc.spin { animation: spin 4s linear infinite; }
+  @keyframes spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+  .st-now { flex: none; display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .st-now .thumb { display: none; }
+  .st-meta { flex: 1; min-width: 0; }
+  .st-title { font-size: 1.35em; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st-by { color: var(--muted); margin-top: 2px !important; }
+  .st-wave { flex: none; display: flex; align-items: center; gap: 2px; height: 18px; opacity: .55; }
+  .st-wave i { width: 2.5px; height: 30%; border-radius: 2px; background: currentColor; }
+  .st-wave.go i { animation: eq .9s ease-in-out infinite alternate; } .st-wave.go i:nth-child(2n) { animation-delay: -.45s; } .st-wave.go i:nth-child(3n) { animation-delay: -.2s; }
+  .st-bar { flex: none; margin-bottom: 8px; }
+  .st-track { display: flex; align-items: center; height: 16px; cursor: pointer; }
+  .st-track i { display: block; height: 3px; width: 100%; background: rgba(255, 255, 255, .2); border-radius: 2px; position: relative; }
+  .st-track i b { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(255, 255, 255, .85); border-radius: 2px; }
+  .st-track i b::after { content: ""; position: absolute; right: -6px; top: -4.5px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+  .st-times { display: flex; justify-content: space-between; font-size: .75em; color: var(--muted); font-variant-numeric: tabular-nums; }
+  #stereo-keys { flex: none; display: flex; align-items: center; justify-content: center; gap: 34px; margin: 4px 0 20px; }
+  #stereo-keys button { border: 0; background: none; padding: 0; cursor: pointer; color: var(--fg); display: grid; place-items: center; }
+  #stereo-keys svg { width: 26px; height: 26px; display: block; }
+  #stereo-keys [data-key=play] { width: 58px; height: 58px; border-radius: 50%; background: #fff; color: #151311; }
+  #stereo-keys [data-key=play]:hover { transform: scale(1.04); }
+  #stereo-keys button:disabled { opacity: .3; cursor: default; }
+  #stereo-keys .ic-pause { display: none; } #stereo-keys .playing .ic-pause { display: block; } #stereo-keys .playing .ic-play { display: none; }
+  .st-tabs { display: none; }
+  .st-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .st-list-h { flex: none; display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px !important; }
+  .st-list-h b { font-weight: 600; font-size: 1.1em; }
+  .st-list-h span { color: var(--muted); font-size: .8em; }
+  #songs { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; }
+  #songs ol { list-style: none; margin: 0; padding: 0; }
+  #songs li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+  #songs .art { flex: none; width: 46px; height: 46px; border-radius: 4px; background: #2a2622 center / cover no-repeat; }
+  .song { flex: 1; min-width: 0; display: flex; flex-direction: column; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; line-height: 1.35; }
+  .song > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+  .song small { color: var(--muted); font-size: .8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .song:hover > span { color: #fff; }
+  .song.on > span { color: var(--pagu); }
+  #songs .close { font-size: 1.1em; padding: 0 4px; color: var(--muted); }
   #stereo .cant { color: var(--pagu); }
-  #stereo-keys { margin-bottom: 14px; }
-  #stereo-keys .btn { margin-left: 0; }
-  #stereo-keys .btn:disabled { opacity: .45; cursor: default; }
-  .song.on::before { content: "▸ "; position: absolute; margin-left: -1em; }
-  #songs li { position: relative; }
+  .eq { flex: none; display: none; align-items: flex-end; gap: 1.5px; height: 11px; }
+  .song.on .eq { display: inline-flex; }
+  .eq i { width: 2px; height: 30%; background: var(--pagu); }
+  .eq.go i { animation: eq .9s ease-in-out infinite alternate; } .eq.go i:nth-child(2) { animation-delay: -.3s; } .eq.go i:nth-child(3) { animation-delay: -.6s; }
+  @keyframes eq { from { height: 20%; } to { height: 100%; } }
+  /* 方形的小播放器（Qi 12/05，照控制中心那块）：放过歌、音响收着的时候，左下角留一块；点封面打开音响。手机上在右上角，小一号。 */
+  #st-mini { position: fixed; z-index: 3; left: calc(var(--left-now) + 18px); bottom: 64px; width: 172px; padding: 14px; border-radius: 22px;
+    background: rgba(40, 38, 44, .55); backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 10px 30px rgba(0, 0, 0, .35); color: #fff; font-size: 13px; transition: opacity .3s; }
+  #st-mini .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+  #st-mini .art { width: 64px; height: 64px; border: 0; padding: 0; border-radius: 12px; background: #2a2622 center / cover no-repeat; cursor: pointer; box-shadow: 0 2px 8px rgba(0, 0, 0, .3); }
+  #st-mini .open { width: 34px; height: 34px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .14); color: #fff; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  #st-mini .open svg { width: 16px; height: 16px; }
+  #st-mini .t { margin: 0; font-weight: 600; font-size: 1.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #st-mini .b { margin: 0 0 8px; color: rgba(255, 255, 255, .6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #st-mini .keys { display: flex; justify-content: space-between; padding: 0 4px; }
+  #st-mini .keys button { border: 0; background: none; padding: 0; color: #fff; cursor: pointer; display: grid; place-items: center; }
+  #st-mini .keys svg { width: 24px; height: 24px; }
+  #st-mini .keys button:disabled { opacity: .3; cursor: default; }
+  #st-mini .ic-pause { display: none; } #st-mini .playing .ic-pause { display: block; } #st-mini .playing .ic-play { display: none; }
+  .st-hint { flex: none; color: var(--muted); font-size: .8em; margin-top: 10px !important; }
+  #st-chat { display: none; }
 
   /* 手机：侧栏从底部拉出来。收着时露出一条把手。 */
   @media (max-width: 760px) {
@@ -213,11 +280,19 @@
       padding: 0 18px max(18px, env(safe-area-inset-bottom)); transform: translateY(calc(100% - var(--pull) - env(safe-area-inset-bottom))); }
     aside.open { transform: none; }
     body.side-off aside { transform: translateY(100%); }
-    /* 收着时只露一条 3 mm 的横条；能点的范围往上多给 20 px，手指好按。 */
-    #pull { display: block; position: relative; width: 100%; height: var(--pull); border: 0; background: none; padding: 0; cursor: pointer; }
-    #pull::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; top: -20px; }
-    #pull::after { content: ""; position: absolute; left: 50%; top: 50%; width: 36px; height: 2px; margin: -1px 0 0 -18px; border-radius: 1px; background: rgba(255, 255, 255, .7); }
-    #pull-text { display: none; }
+    /* 收着时（Qi 12/05：3 mm 的横条看不出来是聊天）：露出一行「跟 Pagu 说话」和最近一句，点一下拉开。能点的范围往上多给 12 px。 */
+    body { --pull: 46px; }
+    #pull { display: flex; align-items: center; gap: 10px; position: relative; width: 100%; height: var(--pull); border: 0; background: none; padding: 8px 0 0; cursor: pointer;
+      font-size: 15px; line-height: 1.3; text-align: left; }
+    #pull::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; top: -12px; }
+    #pull::after { content: ""; position: absolute; left: 50%; top: 6px; width: 36px; height: 3px; margin-left: -18px; border-radius: 2px; background: rgba(255, 255, 255, .55); }
+    #pull-text { flex: none; letter-spacing: .06em; }
+    #pull-last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    #pull-last .who-Pagu { color: var(--pagu); } #pull-last .who-Qi { color: var(--qi); }
+    #pull-last:empty::before { content: "点开说一句"; }
+    #pull .chev { flex: none; width: 14px; height: 14px; transition: transform .3s; opacity: .7; }
+    aside.open #pull .chev { transform: rotate(180deg); }
+    aside.open #pull-last { visibility: hidden; }
     aside { border-radius: 6px 6px 0 0; }
     aside.open { padding-top: 4px; }
     /* 键盘弹出来时，聊天跟着抬到键盘上面（--kb 是键盘的高度，--vvh 是还看得见的高度）。 */
@@ -229,7 +304,34 @@
     #reader { height: 45svh; margin: 8px 0 16px; }
     /* 音响的播放列表手机上先从底部出来，等 Qi 一起改。 */
     body.stereo-on { --left-now: 0px; }
-    #stereo { z-index: 5; top: auto; bottom: 0; width: 100%; height: auto; max-height: 60svh; border-radius: 6px 6px 0 0; transform: translateY(100%); }
+    /* 手机（Qi 12/05）：底下出来，像锁屏的播放卡：小封面、歌名、进度、三个键；下面两页：队列，和跟 Pagu 点歌。 */
+    #stereo { z-index: 5; top: auto; bottom: var(--kb, 0px); width: 100%; height: min(80svh, calc(var(--vvh, 100svh) - 12px)); border-radius: 14px 14px 0 0; transform: translateY(100%);
+      padding: 12px 18px max(14px, env(safe-area-inset-bottom)); background: rgba(14, 13, 16, .78); font-size: 16px; overflow: hidden; }
+    #stereo h1 { margin-bottom: 12px; font-size: 15px; }
+    .st-cover { position: absolute; left: -9999px; width: 200px; height: 200px; aspect-ratio: auto; }
+    body.st-video .st-cover { position: relative; left: 0; width: 62%; height: auto; aspect-ratio: 16 / 9; margin: 0 auto 12px; }
+    body.st-video #stereo[data-tab=chat] .st-cover { width: 40%; }
+    #stereo[data-tab=chat] .st-bar { display: none; }
+    .st-now .thumb { display: block; flex: none; width: 56px; height: 56px; border-radius: 6px; background: #2a2622 center / cover no-repeat; position: relative; overflow: hidden; }
+    .st-now .thumb .disc { position: absolute; inset: 6px; }
+    .st-title { font-size: 1.1em; }
+    #stereo-keys { gap: 40px; margin: 2px 0 12px; }
+    #stereo-keys [data-key=play] { width: 50px; height: 50px; }
+    .st-tabs { display: flex; flex: none; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 9px; background: rgba(255, 255, 255, .08); }
+    .st-tabs button { flex: 1; border: 0; background: none; padding: 5px 0; border-radius: 7px; font-size: .9em; color: var(--muted); cursor: pointer; }
+    .st-tabs button[aria-selected=true] { background: rgba(255, 255, 255, .16); color: var(--fg); }
+    #stereo[data-tab=chat] #st-queue, #stereo:not([data-tab=chat]) #st-chat { display: none; }
+    #stereo[data-tab=chat] #st-chat { display: flex; }
+    #st-chat { flex-direction: column; }
+    #st-chat #chat { flex: 1; min-height: 0; }
+    #st-chat #chat-list { font-size: .95em; }
+    #st-chat textarea { font-size: 16px; }
+    .st-hint { display: none; }
+    #st-mini { left: auto; right: 12px; bottom: auto; top: calc(max(16px, env(safe-area-inset-top)) + 34px); width: 136px; padding: 11px; border-radius: 18px; font-size: 12px; }
+    #st-mini .art { width: 48px; height: 48px; border-radius: 9px; }
+    #st-mini .open { width: 28px; height: 28px; }
+    #st-mini .keys svg { width: 20px; height: 20px; }
+    body.sheet-up #st-mini { opacity: 0; pointer-events: none; }
   }
 
   /* 世界书（Pagu 11/25）：灯下的一本书。宋体，暖纸色；电脑上摊开两页，窄屏一次一页。边框页换一种纸，整页斜体。 */
@@ -280,25 +382,94 @@
   }
 
   /* 跳棋（Qi 11/25）：先用平面的棋盘，Qi 以后在茶几上建棋盘零件。上面那一方橙，下面那一方蓝。 */
-  .ck { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 5%; align-items: start; }
-  .ck svg { display: block; width: 100%; height: auto; max-height: 70svh; }
-  .ck .hole { fill: rgba(255, 255, 255, .55); stroke: rgba(0, 0, 0, .22); stroke-width: .8; }
-  .ck .m { stroke: rgba(255, 255, 255, .85); stroke-width: 1.2; }
-  /* 六个人六种颜色，按坐下的先后。两个人的时候还是上面橙、下面蓝。 */
-  .ck .m0, .ck .dot.m0 { fill: #c96f1c; background: #c96f1c; } .ck .m1, .ck .dot.m1 { fill: #3d6290; background: #3d6290; }
-  .ck .m2, .ck .dot.m2 { fill: #4f7a3a; background: #4f7a3a; } .ck .m3, .ck .dot.m3 { fill: #6b4a80; background: #6b4a80; }
-  .ck .m4, .ck .dot.m4 { fill: #a8423a; background: #a8423a; } .ck .m5, .ck .dot.m5 { fill: #b08a1e; background: #b08a1e; }
-  .ck .hole.c0 { stroke: #c96f1c; } .ck .hole.c1 { stroke: #3d6290; } .ck .hole.c2 { stroke: #4f7a3a; }
-  .ck .hole.c3 { stroke: #6b4a80; } .ck .hole.c4 { stroke: #a8423a; } .ck .hole.c5 { stroke: #b08a1e; }
-  .ck .seats p.gone { text-decoration: line-through; color: var(--muted); }
-  .ck .mine { cursor: pointer; } .ck .mine:hover { stroke: #1d1b18; }
-  .ck .sel { stroke: #1d1b18; stroke-width: 2.4; }
-  .ck .to { fill: rgba(29, 27, 24, .12); stroke: #1d1b18; stroke-width: 1.4; stroke-dasharray: 2.5 2; cursor: pointer; } .ck .to:hover { fill: rgba(29, 27, 24, .4); }
-  .ck .trail { fill: none; stroke: rgba(29, 27, 24, .45); stroke-width: 1.4; stroke-dasharray: 3 3; stroke-linecap: round; stroke-linejoin: round; }
-  .ck .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; margin-right: .4em; vertical-align: .05em; }
-  .ck .side p { margin: 4px 0; }
-  .ck .side .row { margin-top: 14px; flex-wrap: wrap; gap: 8px; }
-  @media (max-width: 760px) { .ck { grid-template-columns: 1fr; } }
+  /* 笔友列表（Qi 12/05）：一行一位，点开看往来。 */
+  .pp-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .pp { border-top: 1px solid var(--line); }
+  .pp:last-child { border-bottom: 1px solid var(--line); }
+  .pp-row { display: grid; grid-template-columns: minmax(6em, 1.2fr) auto minmax(0, 3fr) auto; gap: 12px; align-items: baseline; width: 100%; padding: 8px 4px; border: 0; background: none; text-align: left; cursor: pointer; }
+  .pp-row:hover, .pp.open .pp-row { background: rgba(255, 255, 255, .28); }
+  .pp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pp-topic { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .pp-when { color: var(--muted); font-size: .85em; font-variant-numeric: tabular-nums; }
+  .pp-st[data-st=多次通信], .pp-st[data-st=有回复] { color: #9a4f12; border-color: #9a4f12; }
+  .pp-more { padding: 4px 4px 14px; }
+  .pp-more dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 4px 0 8px; }
+  .pp-more dt { color: var(--muted); white-space: nowrap; }
+  .pp-more dd { margin: 0; overflow-wrap: anywhere; }
+  @media (max-width: 760px) {
+    .pp-row { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+    .pp-topic { grid-column: 1 / -1; grid-row: 2; }
+  }
+  /* 跳棋（Qi 12/05 第 3 条）：棋盘占一个正方形。左上角是战绩（几盘、几胜几负、积分），右上角是这一盘（该谁、几步、谁执什么色），
+     六个角旁边写坐在那儿的人或机。字和边框比别处小 1/3，字和边框一个颜色。手机上棋盘下面有一条聊天，拉开边下边说。 */
+  #sheet[data-k=checkers] { --ck-ink: rgba(244, 239, 230, .9); --ck-dim: rgba(244, 239, 230, .5); --ink: var(--ck-ink); --muted: var(--ck-dim); --line: var(--ck-ink);
+    background: rgba(12, 12, 16, .62); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); color: var(--ck-ink);
+    width: min(92vw, 86svh); aspect-ratio: auto; max-height: 94svh; padding: 0; overflow: hidden; font-size: 12px; border: 1px solid rgba(244, 239, 230, .25); }
+  #sheet[data-k=checkers].beside { width: min(calc((100vw - var(--side-now)) * .92), 86svh); }
+  #sheet[data-k=checkers]::backdrop { background: rgba(4, 5, 12, .45); }
+  #sheet[data-k=checkers] .btn { border-color: var(--ck-ink); color: var(--ck-ink); height: 16px; min-width: 30px; padding: 0 6px; font-size: 1em; border-radius: 3px; display: inline-grid; place-items: center; line-height: 1; }
+  #sheet[data-k=checkers] .btn:hover { background: rgba(255, 255, 255, .18); }
+  #sheet[data-k=checkers] .btn:disabled { opacity: .4; }
+  #sheet[data-k=checkers] .close { color: var(--ck-ink); font-size: 18px; }
+  .ck-wrap { position: relative; }
+  .ck { position: relative; width: 100%; aspect-ratio: 1; }
+  .ck svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+  .ck .hole { fill: rgba(244, 239, 230, .28); stroke: rgba(244, 239, 230, .35); stroke-width: .6; }
+  .ck .m { stroke: rgba(244, 239, 230, .9); stroke-width: 1; }
+  .ck .m0, .dot.m0 { fill: #e08a3c; background: #e08a3c; } .ck .m1, .dot.m1 { fill: #7aa3d6; background: #7aa3d6; }
+  .ck .m2, .dot.m2 { fill: #7fb05e; background: #7fb05e; } .ck .m3, .dot.m3 { fill: #a77fc4; background: #a77fc4; }
+  .ck .m4, .dot.m4 { fill: #d4675c; background: #d4675c; } .ck .m5, .dot.m5 { fill: #d9b440; background: #d9b440; }
+  .ck .hole.c0 { stroke: #e08a3c; } .ck .hole.c1 { stroke: #7aa3d6; } .ck .hole.c2 { stroke: #7fb05e; }
+  .ck .hole.c3 { stroke: #a77fc4; } .ck .hole.c4 { stroke: #d4675c; } .ck .hole.c5 { stroke: #d9b440; }
+  .ck .mine { cursor: pointer; } .ck .mine:hover { stroke: #fff; stroke-width: 2; }
+  .ck .sel { stroke: #fff; stroke-width: 2.4; }
+  .ck .to { fill: rgba(255, 255, 255, .12); stroke: #fff; stroke-width: 1.2; stroke-dasharray: 2.5 2; cursor: pointer; } .ck .to:hover { fill: rgba(255, 255, 255, .4); }
+  .ck .trail { fill: none; stroke: rgba(255, 255, 255, .55); stroke-width: 1.2; stroke-dasharray: 3 3; stroke-linecap: round; stroke-linejoin: round; }
+  .dot { display: inline-block; width: .75em; height: .75em; border-radius: 50%; margin-right: .35em; vertical-align: -.02em; }
+  .ck-box { position: absolute; top: 3%; width: 30%; line-height: 1.45; }
+  .ck-box.l { left: 3.5%; } .ck-box.r { right: 3.5%; text-align: right; }
+  .ck-box h3 { margin: 0 0 4px; color: var(--ck-ink); letter-spacing: .12em; font-size: 1em; padding-bottom: 3px; border-bottom: 1px solid var(--ck-ink); display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .ck-box p { margin: 0 0 2px; }
+  .ck-box .dim { color: var(--ck-dim); }
+  .ck-box table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  .ck-box th { font-weight: 400; color: var(--ck-dim); text-align: right; padding: 0 0 1px 4px; }
+  .ck-box td { text-align: right; padding: 0 0 0 4px; }
+  .ck-box th:first-child, .ck-box td:first-child { text-align: left; padding-left: 0; max-width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ck-seat { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; pointer-events: none; display: flex; align-items: center; gap: 2px; }
+  .ck-seat.turn { font-weight: 600; }
+  .ck-seat.turn::after { content: "◂"; margin-left: 3px; }
+  .ck-seat.gone { text-decoration: line-through; color: var(--ck-dim); }
+  .ck-foot { position: absolute; bottom: 3%; width: 30%; line-height: 1.45; }
+  .ck-foot.l { left: 3.5%; } .ck-foot.r { right: 3.5%; text-align: right; color: var(--ck-dim); font-size: .9em; }
+  .ck-foot .row { gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .ck-foot .err { color: #ff9b8a; }
+  .ck-head { position: absolute; top: 6px; right: 8px; z-index: 2; }
+  /* 手机上的聊天条（和音响的点歌页一个思路）。 */
+  .ck-chat { display: none; }
+  @media (max-width: 760px) {
+    #sheet[data-k=checkers] { width: 96vw; font-size: 11px; display: flex; flex-direction: column; max-height: calc(var(--vvh, 100svh) - 16px); }
+    #sheet[data-k=checkers][open] { display: flex; }
+    /* 手机上（Qi 12/05：信息区也可以放到下面）：棋盘在上，战绩和这一盘在棋盘下面左右两栏。 */
+    .ck-wrap { flex: 0 1 auto; overflow-y: auto; min-height: 0; }
+    .ck { margin-top: 18px; }
+    .ck-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; padding: 4px 14px 12px; }
+    .ck-box, .ck-foot { position: static; width: auto; }
+    .ck-foot.l { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ck-foot.l .row { margin: 0; }
+    .ck-foot.r { display: none; }
+    .ck-chat { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid rgba(244, 239, 230, .25); }
+    .ck-chat-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 12px; border: 0; background: none; color: var(--ck-ink); font-size: 14px; text-align: left; cursor: pointer; }
+    .ck-chat-bar .last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ck-dim); }
+    .ck-chat-bar svg { width: 14px; height: 14px; flex: none; transition: transform .3s; }
+    .ck-chat.open .ck-chat-bar svg { transform: rotate(180deg); }
+    .ck-chat.open .ck-chat-bar .last { visibility: hidden; }
+    .ck-chat-body { display: none; padding: 0 12px 12px; font-size: 15px; min-height: 0; }
+    #sheet[data-k=checkers]:has(.ck-chat.open) .ck { width: min(100%, 42svh); margin: 10px auto 0; }
+    .ck-chat-body .btn { height: 26px !important; padding: 0 12px !important; font-size: 14px !important; }
+    .ck-chat { flex: none; } .ck-chat.open .ck-chat-body { display: flex; flex-direction: column; height: min(40svh, 300px); }
+    .ck-chat-body #chat { flex: 1; min-height: 0; }
+    .ck-chat-body textarea { font-size: 16px; }
+  }
   /* 日历（Pagu 11/26 第 3 条）：这个月一张，签了到的那天盖章，章是名字头一个字加一个圈。 */
   .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 8px 0 14px; }
   .cal .wd { text-align: center; font-size: .8em; color: var(--muted); }
@@ -307,13 +478,109 @@
   .cal .d .n { color: var(--muted); }
   .stamp { display: inline-flex; align-items: center; justify-content: center; width: 1.7em; height: 1.7em; margin: 1px; border: 1.5px solid currentColor; border-radius: 50%; font-size: .85em; line-height: 1; }
   .stamp.who-Qi { color: #3d6290; } .stamp.who-Pagu { color: #b5651d; }
-  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 10px 0 4px; }
-  .postit { background: #fff3b8; color: #3a352c; padding: 9px 10px 8px; border-radius: 2px; box-shadow: 0 1px 3px rgba(0,0,0,.14); min-height: 92px; display: flex; flex-direction: column; }
-  .postit:nth-child(3n+2) { background: #ffe0e6; } .postit:nth-child(3n) { background: #dff1e3; }
-  .postit .passage { flex: 1; margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .postit .by { font-size: .8em; color: #6f685c; display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+  /* 表白墙（Qi 12/05）：弹窗就是模型里那块软木板的平面版，照着模型正面拍的。便利贴有几张钉几张，位置和模型里一样，随机散着；
+     点一张，放大到中间读字。电脑和手机一个样。 */
+  #sheet[data-k=wall] { width: min(92vw, calc((88svh - 56px) * var(--ar, 1))); aspect-ratio: auto; max-height: none; overflow: visible; padding: 0;
+    background: none; backdrop-filter: none; -webkit-backdrop-filter: none; color: #2f2418; }
+  #sheet[data-k=wall]::backdrop { background: rgba(4, 5, 12, .62); }
+  .wall-head { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; color: #f4efe6; letter-spacing: .1em; }
+  .wall-head .count { font-size: .8em; color: rgba(244, 239, 230, .62); letter-spacing: 0; }
+  .wall-head .btn { margin-left: auto; color: #f4efe6; border-color: rgba(255, 255, 255, .5); letter-spacing: 0; }
+  .wall-head .btn:hover { background: rgba(255, 255, 255, .2); }
+  .wall-head .close { color: rgba(244, 239, 230, .8); }
+  .cork { position: relative; width: 100%; aspect-ratio: var(--ar, 1); background: #6b4528 center / 100% 100% no-repeat; border-radius: 2px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .55); container-type: inline-size; }
+  .pn { position: absolute; padding: 0; border: 0; cursor: pointer; transform: rotate(var(--r)); background: var(--c);
+    box-shadow: 0 .15cqw .3cqw rgba(0, 0, 0, .25), .3cqw .8cqw 1.2cqw -.5cqw rgba(40, 20, 5, .6);
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, .05), transparent 30%); transition: transform .15s; overflow: visible; }
+  .pn:hover { transform: rotate(var(--r)) scale(1.08); z-index: 2; }
+  .pn > span { position: absolute; inset: 18% 9% 8%; overflow: hidden; font-size: 1.05cqw; line-height: 1.35; color: rgba(40, 32, 20, .75); text-align: left; overflow-wrap: anywhere; }
+  .pn > i { position: absolute; top: 4%; left: 50%; width: 1.1cqw; height: 1.1cqw; margin-left: -.55cqw; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .75), var(--p) 45%, color-mix(in srgb, var(--p) 55%, #000)); box-shadow: .1cqw .2cqw .2cqw rgba(0, 0, 0, .4); }
+  .cal-hot { position: absolute; border: 0; padding: 0; background: none; cursor: pointer; }
+  .cal-hot:hover { outline: 1px solid rgba(255, 255, 255, .6); }
+  /* 放大的那一张 */
+  .pn-veil { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(20, 12, 4, .35); border-radius: 2px; }
+  .pn-big { position: relative; width: min(78%, 420px); aspect-ratio: 1; padding: 13% 9% 7%; display: flex; flex-direction: column; background: var(--c);
+    transform: rotate(var(--r)); box-shadow: 0 2px 3px rgba(0, 0, 0, .2), 6px 18px 30px -8px rgba(30, 15, 0, .7);
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, .05), transparent 18%); color: #2f281c; font-size: 17px; animation: pop .22s ease-out; }
+  @keyframes pop { from { transform: rotate(var(--r)) scale(.3); opacity: 0; } }
+  .pn-big > i { position: absolute; top: 4.5%; left: 50%; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .75), var(--p) 45%, color-mix(in srgb, var(--p) 55%, #000)); box-shadow: 2px 3px 3px rgba(0, 0, 0, .35); }
+  .pn-big .passage { flex: 1; margin: 0; overflow-y: auto; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pn-big .by { margin: 10px 0 0; font-size: .75em; color: #6f6352; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .pn-big .by .who-Qi { color: #3d6290; } .pn-big .by .who-Pagu { color: #b5651d; }
+  .pn-big .btn { border-color: rgba(60, 40, 20, .35); }
+  .pn-big textarea { flex: 1; width: 100%; border: 0; padding: 0; background: none; resize: none; color: inherit; line-height: 1.6; outline: none; font: inherit; }
+  .pn-big textarea::placeholder { color: rgba(60, 45, 25, .45); }
+  .pn-big .err { font-size: .75em; }
+  @media (max-width: 760px) {
+    #sheet[data-k=wall] { width: min(96vw, calc((84svh - 56px) * var(--ar, 1))); }
+    .pn-big { width: 86%; font-size: 15px; }
+  }
   /* 聊天框旁边叫 Pagu 的小铃铛（Pagu 11/26 第 5 条）。 */
   #f-chat .bell { margin-left: 0; }
+
+  /* 手机视图整体缩小 1/3（Qi 12/05）：正文 19px → 13px，按钮、边框、图标跟着缩；边框和字一个颜色（currentColor）。
+     输入框也是 13px，所以 viewport 加了 maximum-scale=1，免得 iPhone 一点输入框就把页面放大。电脑不动。 */
+  @media (max-width: 760px) {
+    body { font-size: 13px; --pull: 32px; }
+    .pill:not(.arrow), .btn, .btn.small { display: inline-grid; place-items: center; height: 18px; min-width: 34px; padding: 0 5px; margin-left: 0;
+      border: 1px solid currentColor; border-radius: 4px; box-shadow: none; font-size: 1em; line-height: 1; white-space: nowrap; }
+    .pill { color: #fff; }
+    .pill.arrow, .pill.arrow svg { width: 18px; height: 18px; }
+    body:not(.side-off) .pill { bottom: calc(var(--pull) + 12px + env(safe-area-inset-bottom)); }
+    #lights, #music { top: max(12px, env(safe-area-inset-top)); }
+    /* 手机上「播放」「开灯」「返回」换成图标（Qi 12/05 红笔）：和左右箭头一样大、一样没框。「进屋」「出门」还是字。 */
+    .pill.ico { width: 18px; min-width: 0; height: 18px; padding: 0; border: 0; box-shadow: none; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .6)); }
+    .pill.ico .t { display: none; }
+    .pill.ico .ic { display: block; width: 18px; height: 18px; }
+    .pill.ico:hover { background: none; opacity: .65; }
+    aside { padding: 0 12px max(12px, env(safe-area-inset-bottom)); }
+    #pull { font-size: 13px; padding-top: 6px; gap: 8px; }
+    #pull::after { top: 4px; width: 28px; height: 2px; margin-left: -14px; }
+    #pull .chev { width: 10px; height: 10px; }
+    #chat { gap: 8px; } #chat-list p { margin-bottom: 8px; }
+    textarea, input[type=text] { padding: 6px 8px; font-size: 13px; }
+    #f-chat textarea { font-size: 13px; }
+    dialog { padding: 6% 5%; }
+    .close { font-size: 1.3em; }
+    #pan-hint { font-size: 12px; padding: 4px 10px; }
+    .crab { font-size: 22px; }
+    /* 音响 */
+    #stereo { font-size: 13px; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); border-radius: 10px 10px 0 0; }
+    #stereo h1 { font-size: 13px; margin-bottom: 8px; }
+    .st-now { gap: 9px; margin-bottom: 8px; }
+    .st-now .thumb { width: 38px; height: 38px; border-radius: 4px; }
+    .st-now .thumb .disc { inset: 4px; }
+    .st-title { font-size: 1.05em; }
+    .st-wave { height: 12px; } .st-wave i { width: 2px; }
+    .st-track { height: 12px; } .st-track i { height: 2px; } .st-track i b::after { width: 8px; height: 8px; right: -4px; top: -3px; }
+    #stereo-keys { gap: 28px; margin: 0 0 8px; }
+    #stereo-keys svg { width: 18px; height: 18px; }
+    #stereo-keys [data-key=play] { width: 36px; height: 36px; }
+    .st-tabs { padding: 2px; margin-bottom: 8px; border-radius: 6px; } .st-tabs button { padding: 3px 0; border-radius: 5px; font-size: 1em; }
+    #songs li { gap: 9px; padding: 4px 0; } #songs .art { width: 32px; height: 32px; border-radius: 3px; }
+    #st-chat textarea { font-size: 13px; }
+    #st-mini { width: 100px; padding: 8px; border-radius: 13px; font-size: 10px; top: calc(max(12px, env(safe-area-inset-top)) + 26px); right: 10px; }
+    #st-mini .top { margin-bottom: 6px; } #st-mini .art { width: 34px; height: 34px; border-radius: 7px; }
+    #st-mini .open { width: 22px; height: 22px; } #st-mini .open svg { width: 11px; height: 11px; }
+    #st-mini .b { margin-bottom: 5px; } #st-mini .keys svg { width: 15px; height: 15px; }
+    /* 软木板 */
+    .wall-head { margin-bottom: 8px; }
+    .pn-big { font-size: 12px; } .pn-big > i { width: 12px; height: 12px; margin-left: -6px; }
+    /* 跳棋的聊天条 */
+    .ck-chat-bar { font-size: 13px; padding: 7px 10px; }
+    .ck-chat-body { font-size: 13px; padding: 0 10px 10px; }
+    .ck-chat-body textarea { font-size: 13px; }
+    .ck-chat-body .btn { height: 18px !important; padding: 0 5px !important; font-size: 13px !important; }
+    /* 世界书是要读的书，缩得少一点 */
+    #wbook { font-size: 13px; }
+    #wbook .leaf { padding: 44px 22px 36px; }
+    /* 通知中心（notify.css 是按 16px 写的）：整块按比例缩到 13px 的正文，边框和字一个颜色。 */
+    #nc-strip { zoom: .82; border-color: currentColor; }
+    #nc .nc-inner { zoom: .82; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -332,7 +599,7 @@
   <button class="pill" id="music" hidden>播放</button>
 </div>
 <aside hidden>
-  <button id="pull" type="button"><span id="pull-text"></span></button>
+  <button id="pull" type="button"><span id="pull-text"></span><span id="pull-last"></span><svg class="chev" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l4-4 4 4"/></svg></button>
   <h1 id="title"></h1>
 
   <section data-side="chat" id="chat">
@@ -349,11 +616,33 @@
     <div id="books"></div>
   </section>
 </aside>
+<div id="st-mini" hidden aria-label="正在放">
+  <div class="top"><button type="button" class="art" id="mini-art" aria-label="打开音响"></button><button type="button" class="open" id="mini-open" aria-label="打开音响"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h10M3 8h10M3 11h6"/></svg></button></div>
+  <p class="t" id="mini-t"></p><p class="b" id="mini-b"></p>
+  <div class="keys">
+    <button type="button" data-key="prev" aria-label="上一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 6v12L2.5 12zM21 6v12l-8.5-6z"/></svg></button>
+    <button type="button" data-key="play" aria-label="播放"><svg class="ic-play" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15L19.5 12z"/></svg><svg class="ic-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg></button>
+    <button type="button" data-key="next" aria-label="下一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 6v12l8.5-6zM3 6v12l8.5-6z"/></svg></button>
+  </div>
+</div>
 <section id="stereo" aria-label="音响" inert>
   <h1>音响<button type="button" class="close" id="stereo-close" aria-label="收起">×</button></h1>
-  <div id="player-box" hidden><div id="player"></div></div>
-  <div class="row" id="stereo-keys" hidden><button type="button" class="btn small" data-key="prev">上一首</button><button type="button" class="btn small" data-key="play">播放</button><button type="button" class="btn small" data-key="next">下一首</button></div>
-  <div id="songs"></div>
+  <div class="st-cover" id="st-cover"><div class="disc" id="disc" aria-hidden="true"></div><div id="player-box" hidden><div id="player"></div></div></div>
+  <div class="st-now"><span class="thumb" id="st-thumb"><span class="disc" id="disc2"></span></span><div class="st-meta"><p class="st-title" id="st-title">还没放</p><p class="st-by" id="st-by"></p></div>
+    <span class="st-wave" id="st-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+  <div class="st-bar" id="st-bar" hidden><span class="st-track" id="st-track"><i><b id="st-fill"></b></i></span><div class="st-times"><span id="st-pos">0:00</span><span id="st-dur">-0:00</span></div></div>
+  <div id="stereo-keys" hidden>
+    <button type="button" data-key="prev" aria-label="上一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2.4v14H6zM19 5.6v12.8L9.6 12z"/></svg></button>
+    <button type="button" data-key="play" aria-label="播放"><svg class="ic-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 5.5v13l10.5-6.5z"/></svg><svg class="ic-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+    <button type="button" data-key="next" aria-label="下一首"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.6 5H18v14h-2.4zM5 5.6v12.8L14.4 12z"/></svg></button>
+  </div>
+  <div class="st-tabs" role="tablist"><button type="button" role="tab" data-tab="queue" aria-selected="true">队列</button><button type="button" role="tab" data-tab="chat" aria-selected="false">跟 Pagu 点歌</button></div>
+  <div class="st-pane" id="st-queue">
+    <p class="st-list-h"><b>队列</b><span id="st-count"></span></p>
+    <div id="songs"></div>
+    <p class="st-hint">歌由 Pagu 放进来。想听什么，在右边聊天里跟他说。</p>
+  </div>
+  <div class="st-pane" id="st-chat"></div>
 </section>
 <dialog id="sheet"></dialog>
 <dialog id="wbook" aria-label="世界书"><button class="close" aria-label="合上">×</button><div class="spread" tabindex="-1" autofocus></div><div class="measure" aria-hidden="true"><section class="leaf l"></section></div></dialog>
@@ -371,7 +660,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { openReader, openText } from './reader.js';
-import { loadRoom, visibleParts, dress, show, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, pick, areaOf, builtCells, isRoof, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
+import { startNotify, notifyRefresh } from './notify.js';
+import { loadRoom, visibleParts, dress, show, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, subjectCenter, FRAME, pinNotes, wallLayout, boardShot, pick, areaOf, builtCells, isRoof, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -480,34 +770,91 @@ function resize() {
   composer.setSize(w, h);
   // 勾边的粗细按设备像素算，手机上要跟着放大，才是一样细的一根线。
   outline.edgeThickness = Math.max(1, pr / 2);
-  const was = camera.aspect < 0.75;
-  camera.aspect = w / h;
-  setLens(lens ?? fovOf(view));
-  // 手机横过来竖过去，近景的朝向要跟着换（竖屏对准主角）。
-  if (was !== portrait() && room && state && !moving) place(poseOf(view));
+  const was = [portrait(), panning()];
+  aspect = w / h;
+  setLens(lens ?? lensOf(view));
+  // 手机横过来竖过去，近景的朝向要跟着换，拖到哪儿也回到主角。
+  if ((was[0] !== portrait() || was[1] !== panning()) && room && state && !moving) { place(poseOf(view)); pan = panHome(view); }
 }
-// 竖屏手机上的近景保住竖向视角、裁左右（RD_3）；别的照旧：画面比 Qi 的 scene 窄时放大竖向视角保左右。
-// 只有窄长的屏幕算竖屏（手机竖着拿）；接近正方形的窗口照电脑的规则。
-const portrait = () => camera.aspect < 0.75;
-const fovOf = v => (VIEWS[v].zoom && portrait() ? PORTRAIT_ZOOM_FOV : fitFov(camera.aspect, VIEWS[v].fov));
-const poseOf = v => cameraPose(room, v, builtCells(state.stage), portrait());
-// 换视图的路上 lens 在两个视角之间走；停下来以后跟着当前视图。
+// 竖屏手机（Qi 12/05）：画面比 Qi 的 scene 窄，左右放不下，就不缩小也不转相机，照 Qi 的 scene 拍一张宽的，手指左右拖着看。
+// 近景照 RD_3 的 45° 竖向视角，一进来先对准主角；外面和整间宽一点，屏幕的 1.6 倍，拖一点就看全。
+// 电脑和横屏照旧：画面比 Qi 的 scene 窄时放大竖向视角保左右。接近正方形的窗口照电脑的规则。
+const ISO_PAN = 1.6;
+let aspect = 1;
+const portrait = () => aspect < 0.75;
+const panning = () => !wide.matches && aspect < FRAME;
+const fovOf = v => (VIEWS[v].zoom && portrait() ? PORTRAIT_ZOOM_FOV : fitFov(aspect, VIEWS[v].fov));
+// 一个视图的镜头：竖向视角，和整张画有多宽（像素）。比屏幕宽就能拖。
+function lensOf(v) {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  if (!panning()) return { fov: fovOf(v), full: w };
+  const full = Math.max(w, VIEWS[v].zoom ? h * FRAME : Math.min(h * FRAME, w * ISO_PAN));
+  return { fov: fitFov(full / h, VIEWS[v].fov), full };
+}
+const poseOf = v => cameraPose(room, v, builtCells(state.stage), portrait() && !panning());
+// 换视图的路上 lens 在两个镜头之间走；停下来以后跟着当前视图。
 let lens = null;
-function setLens(fov) {
-  camera.fov = fov;
+function setLens(l) {
+  camera.fov = l.fov;
+  camera.aspect = l.full / Math.max(1, stage.clientHeight);
   camera.updateProjectionMatrix();
 }
 new ResizeObserver(resize).observe(stage);
+
+// 拖到哪儿：pan 是屏幕中线落在整张画的哪里，0 最左，1 最右。进一个视图先对准主角（近景），外面和整间在正中。
+let pan = 0.5, fling = 0;
+function panHome(v) {
+  const l = lensOf(v);
+  if (!room || l.full <= stage.clientWidth + 1) return 0.5;
+  const at = subjectCenter(room, v);
+  if (!at) return 0.5;
+  const cam = new THREE.PerspectiveCamera(l.fov, l.full / stage.clientHeight, 0.05, 200), p = poseOf(v);
+  cam.position.copy(p.eye); cam.quaternion.copy(p.quat); cam.updateMatrixWorld();
+  return (at.project(cam).x + 1) / 2;
+}
+const panClamp = (c, l) => { const half = stage.clientWidth / 2 / l.full; return Math.min(1 - half, Math.max(half, c)); };
 
 // 侧栏盖在画面右边 1/4 时，画面主体往左让，落在左边 3/4 的中间。跟着侧栏慢慢移过去。
 let shift = 0;
 function frame() {
   const w = stage.clientWidth, h = stage.clientHeight;
+  const l = lens ?? lensOf(view);
+  setLens(l);
+  if (l.full > w + 1) {
+    // 松手以后再滑一小段。
+    if (fling && !dragging) { pan -= fling / l.full; fling *= 0.9; if (Math.abs(fling) < 0.02) fling = 0; }
+    pan = panClamp(pan, l);
+    camera.setViewOffset(l.full, h, pan * l.full - w / 2, 0, w, h);
+    return;
+  }
   const want = wide.matches && sideKey() ? 0.125 : 0;
   shift += (want - shift) * 0.12;
   if (Math.abs(want - shift) < 1e-4) shift = want;
   camera.setViewOffset(w, h, shift * w, 0, w, h);
 }
+
+// 左右拖（Qi 12/05）：一根手指按住左右拖，画面跟着走；拖过了就不算点。
+let dragging = null, dragged = false;
+renderer.domElement.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  dragging = { x: e.clientX, y: e.clientY, last: e.clientX, t: performance.now(), id: e.pointerId };
+  dragged = false; fling = 0;
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!dragging || e.pointerId !== dragging.id) return;
+  const l = lens ?? lensOf(view);
+  if (l.full <= stage.clientWidth + 1 || moving) return;
+  if (!dragged && Math.abs(e.clientX - dragging.x) < 6) return;
+  if (!dragged) renderer.domElement.setPointerCapture?.(e.pointerId);
+  dragged = true;
+  const now = performance.now(), dx = e.clientX - dragging.last;
+  pan -= dx / l.full;
+  fling = dx / Math.max(1, now - dragging.t) * 16 * 0.6 + fling * 0.4;
+  dragging.last = e.clientX; dragging.t = now;
+});
+const endDrag = e => { if (dragging && e.pointerId === dragging.id) { if (performance.now() - dragging.t > 80) fling = 0; dragging = null; } };
+renderer.domElement.addEventListener('pointerup', endDrag);
+renderer.domElement.addEventListener('pointercancel', endDrag);
 
 const ease = t => t * t * (3 - 2 * t);
 const band = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -515,6 +862,7 @@ const place = p => { camera.position.copy(p.eye); camera.quaternion.copy(p.quat)
 const wanted = () => {
   const s = { view, stage: state.stage, drawerOpen, unread: state.drawer.unread, curtain: state.curtain };
   dress(room, s);
+  pinNotes(room, state.wall ?? []);
   return visibleParts(room, s);
 };
 const isZoom = v => !!VIEWS[v].zoom;
@@ -532,8 +880,9 @@ const curve = (a, bend, b) => t => new THREE.Vector3().addScaledVector(a, (1 - t
 function go(next) {
   if (moving || next === view || !hasView(next)) return;
   const prev = view;
-  const from = { eye: camera.position.clone(), quat: camera.quaternion.clone(), fov: camera.fov };
-  const to = { ...poseOf(next), fov: fovOf(next) };
+  const from = { eye: camera.position.clone(), quat: camera.quaternion.clone(), lens: lens ?? lensOf(prev), pan };
+  const to = { ...poseOf(next), lens: lensOf(next), pan: panHome(next) };
+  fling = 0;
   view = next;
   if (next !== 'desk') drawerOpen = false;
   $('aside').classList.remove('open'); // 手机上换视图，拉开的侧栏先收起来
@@ -572,8 +921,8 @@ function step(now) {
   const m = moving, t = Math.min(1, (now - m.start) / m.ms), e = ease(t);
   camera.position.copy(m.path(e));
   camera.quaternion.slerpQuaternions(m.from.quat, m.to.quat, e);
-  lens = m.from.fov + (m.to.fov - m.from.fov) * e;
-  setLens(lens);
+  lens = { fov: m.from.lens.fov + (m.to.lens.fov - m.from.lens.fov) * e, full: m.from.lens.full + (m.to.lens.full - m.from.lens.full) * e };
+  pan = m.from.pan + (m.to.pan - m.from.pan) * e;
   for (const n of m.leaving) setFade(room.parts[n], 1 - band(e, ...m.fadeOut(n)));
   for (const n of m.coming) setFade(room.parts[n], band(e, ...m.fadeIn(n)));
   if (t === 1) {
@@ -589,6 +938,12 @@ function step(now) {
 let flash = 0;
 function flashAll() {
   if (!touch.matches || !room) return;
+  if (lensOf(view).full > stage.clientWidth + 1 && !store.get('house-pan-hint')) {
+    store.set('house-pan-hint', '1');
+    const el = Object.assign(document.createElement('div'), { id: 'pan-hint', textContent: '← 左右拖动看全 →' });
+    stage.append(el);
+    el.addEventListener('animationend', () => el.remove());
+  }
   outline.selectedObjects = targets().flatMap(t => t.outline);
   outline.edgeStrength = EDGE;
   flash = performance.now();
@@ -613,6 +968,7 @@ async function initScene() {
   scene.add(room.root, room.extras);
   resize();
   place(poseOf(view));
+  pan = panHome(view);
   $('#loading').hidden = true;
   drawStage();
   // 第一帧要编译着色器，会卡一下；等画出来以后再勾。
@@ -622,9 +978,24 @@ async function initScene() {
 // 底部中间一个按钮（Qi 11/09）：外面「进屋」，整间「出门」，近景「返回」。近景左右两个箭头走到相邻的近景。
 const RING = ['coffee', 'desk', 'stereo'];
 const NAMES = { coffee: '咖啡桌', desk: '书桌', stereo: '日历·音响' };
+// 手机上「播放」「开灯」「返回」显示成图标（Qi 12/05），字留着给电脑和读屏。
+const ICONS = {
+  返回: '<path d="M12 4v16M6 14l6 6 6-6"/>',
+  开灯: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+  关灯: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" fill="#fff"/>',
+  播放: '<path d="M7 4.5v15L19.5 12z"/>',
+  暂停: '<path d="M7.5 5v14M16.5 5v14"/>',
+};
+function label(el, text) {
+  if (el.dataset.t === text) return;
+  el.dataset.t = text;
+  el.classList.toggle('ico', !!ICONS[text]);
+  el.setAttribute('aria-label', text);
+  el.innerHTML = `<span class="t">${text}</span>` + (ICONS[text] ? `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[text]}</svg>` : '');
+}
 function drawStage() {
   $('#main').hidden = false;
-  $('#main').textContent = view === 'intero' ? '进屋' : view === 'broken' ? '出门' : '返回';
+  label($('#main'), view === 'intero' ? '进屋' : view === 'broken' ? '出门' : '返回');
   const ring = RING.includes(view);
   for (const id of ['#prev', '#next']) $(id).hidden = !ring;
   if (ring) {
@@ -633,7 +1004,8 @@ function drawStage() {
     $('#next').setAttribute('aria-label', NAMES[RING[(i + 1) % n]]);
   }
   $('#lights').hidden = view === 'intero';
-  $('#lights').textContent = lightsOn ? '关灯' : '开灯';
+  drawSongs();
+  label($('#lights'), lightsOn ? '关灯' : '开灯');
 }
 // 进屋先登记名字（Qi 11/24，Pagu 11/26 第 3 条）：只登记一次，存在这台设备上，聊天、签到、留言、跳棋、共读笔记都用它。
 // 20 字以内，一行，不能叫 Qi 或 Pagu，不能和别人重名（屋子来查）。这台设备上以前存过的名字，进屋时补登记一次。
@@ -746,7 +1118,7 @@ async function togglePagu(e) {
 }
 
 renderer.domElement.addEventListener('click', e => {
-  if (!room || moving) return;
+  if (!room || moving || dragged) return;
   const t = hit(e);
   if (!t) return;
   const a = t.act;
@@ -845,8 +1217,10 @@ const cant = new Set();
 const songs = () => state?.stereo?.songs ?? [];
 const CANT = '这首现在放不了';
 function setStereo(on) {
+  if (!on && stereoOn) stereoTab('queue');
   stereoOn = on;
   document.body.classList.toggle('stereo-on', on);
+  drawSongs();
   $('#stereo').inert = !on;
   if (on) drawSongs();
 }
@@ -919,26 +1293,86 @@ function failed(code) {
   drawSongs();
   skip(1);
 }
+const art = s => (s?.yt ? `https://i.ytimg.com/vi/${encodeURIComponent(s.yt)}/mqdefault.jpg` : '');
 function drawSongs() {
-  const list = songs(), qi = state?.who === 'qi', i = list.findIndex(s => s.id === cued);
+  const list = songs(), qi = state?.who === 'qi', i = list.findIndex(s => s.id === cued), now = list[i];
   $('#player-box').hidden = !cued || !list.length;
+  document.body.classList.toggle('st-video', !$('#player-box').hidden);
   $('#stereo-keys').hidden = !list.length;
-  $('#stereo-keys [data-key=play]').textContent = $('#music').textContent = playing ? '暂停' : '播放';
-  $('#music').hidden = !list.length;
+  $('#st-bar').hidden = !now;
+  label($('#music'), playing ? '暂停' : '播放');
+  const play = $('#stereo-keys [data-key=play]');
+  play.classList.toggle('playing', playing);
+  play.setAttribute('aria-label', playing ? '暂停' : '播放');
+  // 放过歌、音响收着、人在屋里：顶上的「播放」换成方形小播放器。
+  const mini = !!now && !stereoOn && view !== 'intero';
+  $('#st-mini').hidden = !mini;
+  $('#music').hidden = !list.length || mini;
+  $('#mini-t').textContent = now?.title ?? '';
+  $('#mini-b').textContent = now ? `${now.by} 点的` : '';
+  $('#mini-art').style.backgroundImage = now ? `url(${art(now)})` : '';
+  $('#st-mini [data-key=play]').classList.toggle('playing', playing);
+  $('#st-mini [data-key=prev]').disabled = i < 0;
+  $('#st-mini [data-key=next]').disabled = i >= list.length - 1;
   $('#stereo-keys [data-key=prev]').disabled = i < 0;
   $('#stereo-keys [data-key=next]').disabled = i < 0 ? !list.length : i >= list.length - 1;
-  const html = list.length ? `<ul class="log">${list.map(s => `<li><div class="song-row"><button type="button" class="song${s.id === cued ? ' on' : ''}" data-song="${esc(s.id)}"><span>${esc(s.title)}</span></button>${qi ? `<button type="button" class="close" data-unsong="${esc(s.id)}" aria-label="从歌单里拿掉" title="从歌单里拿掉">×</button>` : ''}</div><p class="muted">${esc(s.by)}点的${cant.has(s.id) ? ` · <span class="cant">${CANT}</span>` : ''}</p></li>`).join('')}</ul>`
-    : '<p class="muted">歌单是空的。想听什么，在聊天里跟 Pagu 说。</p>';
+  // 封面：在放的那首，还没放就是队列里第一首；空的就是一张唱片。
+  const cover = art(now ?? list[0]);
+  $('#st-cover').style.backgroundImage = $('#st-thumb').style.backgroundImage = cover ? `url(${cover})` : '';
+  $('#st-cover').classList.toggle('has-art', !!cover);
+  $('#disc2').hidden = !!cover;
+  $('#disc').classList.toggle('spin', playing);
+  $('#st-wave').classList.toggle('go', playing);
+  $('#st-title').textContent = now ? now.title : list.length ? '还没放' : '队列是空的';
+  $('#st-by').innerHTML = now ? `${who(now.by)} 点的${cant.has(now.id) ? ` · <span class="cant">${CANT}</span>` : ''}` : list.length ? '点一首，或者按播放' : '想听什么，跟 Pagu 说';
+  $('#st-count').textContent = `${list.length}/10${now ? ' · 正在播放' : ''}`;
+  const html = list.length ? `<ol>${list.map(s => `<li><span class="art" style="background-image:url(${art(s)})"></span><button type="button" class="song${s.id === cued ? ' on' : ''}" data-song="${esc(s.id)}"><span><span class="eq${s.id === cued && playing ? ' go' : ''}"><i></i><i></i><i></i></span>${esc(s.title)}</span><small>${esc(s.by)}点的${cant.has(s.id) ? ` · <span class="cant">${CANT}</span>` : ''}</small></button>${qi ? `<button type="button" class="close" data-unsong="${esc(s.id)}" aria-label="从歌单里拿掉" title="从歌单里拿掉">×</button>` : ''}</li>`).join('')}</ol>`
+    : '<p class="muted" style="padding:8px 0">还没有歌。</p>';
   const el = $('#songs');
   if (el.dataset.html === html) return;
   el.innerHTML = html;
   el.dataset.html = html;
 }
+// 手机上的两页：队列，和跟 Pagu 点歌。点歌那页就是聊天窗口，从底下的侧栏搬进来，收起音响再搬回去。
+function stereoTab(t) {
+  $('#stereo').dataset.tab = t;
+  for (const b of document.querySelectorAll('.st-tabs [data-tab]')) b.setAttribute('aria-selected', b.dataset.tab === t);
+  const chatBox = $('#chat'), home = $('aside');
+  if (t === 'chat' && !wide.matches) {
+    if (chatBox.parentElement !== $('#st-chat')) { $('#st-chat').append(chatBox); chatBox.hidden = false; stick = true; drawChat(); }
+    $('#f-chat').elements.text.placeholder = '想听什么？跟 Pagu 说，带上 @Pagu 他会被叫醒';
+  } else if (chatBox.parentElement !== home) {
+    home.querySelector('[data-side=shelf]').before(chatBox);
+    $('#f-chat').elements.text.placeholder = '说一句，谁都看得见';
+    drawSide();
+  }
+}
+document.querySelector('.st-tabs').addEventListener('click', e => { const t = e.target.closest('[data-tab]')?.dataset.tab; if (t) stereoTab(t); });
+// 进度条：开着歌单时每半秒看一眼播放器；点进度条跳到那儿。
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+setInterval(() => {
+  if (!stereoOn || !player?.getDuration) return;
+  const d = player.getDuration() || 0, t = player.getCurrentTime() || 0;
+  $('#st-pos').textContent = mmss(t); $('#st-dur').textContent = `-${mmss(Math.max(0, d - t))}`;
+  $('#st-fill').style.width = d ? `${(t / d) * 100}%` : '0';
+}, 500);
+$('#st-track').addEventListener('click', e => {
+  const d = player?.getDuration?.(); if (!d) return;
+  const r = e.currentTarget.getBoundingClientRect();
+  player.seekTo(d * Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), true);
+});
 $('#songs').addEventListener('click', async e => {
   const del = e.target.closest('[data-unsong]');
   if (del) { try { await api('stereo/remove', { id: del.dataset.unsong }); } catch (x) { console.warn(x); } return; }
   const b = e.target.closest('[data-song]'), s = b && songs().find(x => x.id === b.dataset.song);
   if (s) cue(s, true);
+});
+$('#mini-art').onclick = $('#mini-open').onclick = () => { if (view !== 'stereo') go('stereo'); setStereo(true); };
+$('#st-mini .keys').addEventListener('click', e => {
+  const k = e.target.closest('[data-key]')?.dataset.key;
+  if (k === 'prev') skip(-1);
+  if (k === 'next') skip(1);
+  if (k === 'play') playPause();
 });
 $('#stereo-keys').addEventListener('click', e => {
   const k = e.target.closest('[data-key]')?.dataset.key;
@@ -1110,29 +1544,64 @@ function gotGame(g) {
   if (ckSel && g?.board[ckSel] === undefined) ckSel = null;
   if (sheet === 'checkers') drawSheet();
 }
+// 战绩：每个名字下了几盘、赢几盘、输几盘、积分（赢一盘得同桌人数 − 1 分）。
+function ckStats() {
+  const log = state.checkersLog ?? [], by = new Map();
+  for (const g of log) for (const x of g.seats) {
+    const k = x.name, r = by.get(k) ?? { name: k, kind: x.kind, n: 0, w: 0, l: 0, pts: 0 };
+    r.n++;
+    if (g.winner == null) {} else if (g.winner === k) { r.w++; r.pts += g.seats.length - 1; } else r.l++;
+    by.set(k, r);
+  }
+  return { games: log.length, rows: [...by.values()].sort((a, b) => b.pts - a.pts || b.w - a.w || a.l - b.l) };
+}
 function drawCheckers() {
   const g = state.checkers, i = ckSeat(g), gone = g?.gone ?? [], live = g?.started && !g.over, myTurn = live && g.turn === i && !gone.includes(i);
   const board = g?.started ? g.board : {};
   const at = k => { const p = CK.spot(k); return [p.x * 10, p.y * 17.32]; };
-  // 洞的描边：开了局按谁的角上色，没开局不上色。
   const homeOf = new Map();
   (g?.corners ?? []).forEach((c, n) => { if (!gone.includes(n)) CK.HOME[c].forEach(k => homeOf.set(k, n)); });
   const reach = myTurn && ckSel ? CK.reach(board, ckSel) : new Map();
   const last = g?.moves?.at(-1);
   const trail = last ? `<polyline class="trail" points="${last.path.map(l => at(CK.cellOf(l)).join(',')).join(' ')}"/>` : '';
-  const svg = `<svg viewBox="-132 -150 264 300" role="img" aria-label="跳棋棋盘">
+  // 正方形：棋盘竖着 277 高，四周留一点。
+  const V = 150;
+  const svg = `<svg viewBox="${-V} ${-V} ${2 * V} ${2 * V}" role="img" aria-label="跳棋棋盘">
     ${CK.CELLS.map(k => { const [x, y] = at(k); return `<circle class="hole${homeOf.has(k) ? ` c${homeOf.get(k)}` : ''}" cx="${x}" cy="${y}" r="4"><title>${CK.label(k)}</title></circle>`; }).join('')}
     ${trail}
     ${Object.entries(board).map(([k, v]) => { const [x, y] = at(k); return `<circle class="m m${v}${myTurn && v === i ? ' mine' : ''}${k === ckSel ? ' sel' : ''}" data-cell="${k}" cx="${x}" cy="${y}" r="7.5"><title>${CK.label(k)}</title></circle>`; }).join('')}
     ${[...reach.keys()].map(k => { const [x, y] = at(k); return `<circle class="to" data-to="${k}" cx="${x}" cy="${y}" r="6"><title>${CK.label(k)}</title></circle>`; }).join('')}
   </svg>`;
-  const seats = (g?.seats ?? []).map((s, k) => `<p class="${gone.includes(k) ? 'gone' : ''}"><span class="dot m${k}"></span>${esc(s.name)}${k === i ? '（你）' : ''}${g.corners ? ` <span class="muted">${CK.SIDE[g.corners[k]]}角</span>` : ''}${gone.includes(k) ? ' <span class="muted">离开了</span>' : ''}</p>`).join('');
   const n = g?.seats.length ?? 0, ok = [2, 3, 4, 6].includes(n);
-  const now = !g ? '桌上没有棋。坐下就摆一盘。'
-    : g.over ? (g.over.winner == null ? `只剩一个人，这盘结束了，下了 ${g.moves.length} 步。` : `${esc(g.seats[g.over.winner].name)}赢了，下了 ${g.moves.length} 步。`) + '再坐下就是新的一盘。'
-    : !g.started ? `坐了 ${n} 个人${ok ? `，可以开局了，由${esc(g.seats[0].name)}来按` : '，2、3、4 或 6 个人才能开局'}。`
+  // 六个角旁边写名字：开了局按真的角；没开局按人数预摆（2、3、4、6 人的摆法），人数不对就先按六个角的顺序。
+  const corners = g?.corners ?? (ok ? CK.CORNERS[n] : CK.CORNERS[6].slice(0, n));
+  const pct = v => `${((v + V) / (2 * V) * 100).toFixed(2)}%`;
+  const seatTags = (g?.seats ?? []).map((who1, k) => {
+    const c = corners[k]; if (c == null) return '';
+    const cells = CK.HOME[c].map(at), cx = cells.reduce((s, p) => s + p[0], 0) / 10, cy = cells.reduce((s, p) => s + p[1], 0) / 10;
+    const len = Math.hypot(cx, cy), rx = cx / len, ry = cy / len, tx = -ry, ty = rx; // 顺时针那一边
+    const x = cx + tx * 44 + rx * 6, y = cy + ty * 44 + ry * 6;
+    const cls = `${gone.includes(k) ? ' gone' : ''}${live && g.turn === k && !gone.includes(k) ? ' turn' : ''}`;
+    return `<span class="ck-seat${cls}" style="left:${pct(x)};top:${pct(y)}"><span class="dot m${k}"></span>${esc(who1.name)}${k === i ? '（你）' : ''}</span>`;
+  }).join('');
+  const { games, rows } = ckStats();
+  const statBox = `<div class="ck-box l"><h3>战绩<span class="dim" style="letter-spacing:0">共 ${games} 盘</span></h3>
+    ${rows.length ? `<table><tr><th>名字</th><th>盘</th><th>胜</th><th>负</th><th>分</th></tr>${rows.slice(0, 6).map(r => `<tr><td>${esc(r.name)}</td><td>${r.n}</td><td>${r.w}</td><td>${r.l}</td><td>${r.pts}</td></tr>`).join('')}</table>
+      <p class="dim" style="margin-top:3px">赢一盘得「同桌人数 − 1」分</p>` : '<p class="dim">还没下完过一盘。</p>'}</div>`;
+  const status = !g ? '桌上没有棋'
+    : g.over ? (g.over.winner == null ? '结束了：只剩一个人' : `${esc(g.seats[g.over.winner].name)} 赢了`)
+    : !g.started ? `还没开局 · 坐了 ${n} 人`
+    : `该 ${esc(g.seats[g.turn].name)} 走`;
+  const gameBox = `<div class="ck-box r"><h3><span></span>这一盘</h3>
+    <p>${status}</p>
+    ${g?.started ? `<p class="dim">第 ${g.moves.length} 步 · ${g.seats.length} 人局</p>` : ''}
+    ${(g?.seats ?? []).map((x, k) => `<p${gone.includes(k) ? ' class="dim" style="text-decoration:line-through"' : ''}>${esc(x.name)} 执<span class="dot m${k}" style="margin:0 0 0 .3em"></span>${corners[k] != null ? `<span class="dim"> ${CK.SIDE[corners[k]]}角</span>` : ''}</p>`).join('')}
+    ${last ? `<p class="dim">上一步 ${esc(g.seats[last.seat]?.name ?? '')}：${last.path.join('→')}</p>` : ''}</div>`;
+  const now = !g ? '坐下就摆一盘。'
+    : g.over ? '再坐下就是新的一盘。'
+    : !g.started ? (ok ? `人齐了，由${esc(g.seats[0].name)}按开局。` : '2、3、4 或 6 个人才能开局。')
     : myTurn ? (ckSel ? '点一个标出来的地方走过去，或者换一颗子。' : '轮到你了：点你的一颗子。')
-    : `轮到${esc(g.seats[g.turn].name)}${i < 0 ? '。你在观战' : ''}。`;
+    : i < 0 ? '你在观战。' : '';
   const canSit = !g || g.over || (!g.started && i < 0 && n < CK.MAX);
   const buttons = [
     canSit && '<button class="btn" data-ck="sit">坐下</button>',
@@ -1140,16 +1609,21 @@ function drawCheckers() {
     i >= 0 && !g.over && !gone.includes(i) && `<button class="btn" data-ck="leave">${g.started ? '离开' : '起身'}</button>`,
     g && state.who === 'qi' && '<button class="btn" data-ck="clear">收起来</button>',
   ].filter(Boolean).join('');
-  return `${head('跳棋')}<div class="ck">${svg}<div class="side">
-    <div class="seats">${seats || '<p class="muted">还没人坐下。</p>'}</div>
-    <p class="muted">${now}</p>
-    ${last ? `<p class="muted">上一步：${esc(g.seats[last.seat]?.name ?? '')} ${last.path.join(' → ')}</p>` : ''}
-    <div class="row">${buttons}<span class="err"></span></div>
-    <p class="muted" style="margin-top:18px;font-size:.8em">2、3、4 或 6 个人下，最多六个。先坐下的在最上面、先走，顺时针轮。一步是挪到旁边的空洞，或者隔着一颗子跳过去，能接着跳就一直跳。先把子全挪进对面那个角的赢。${state.who === 'qi' || state.guestRings ? '轮到 Pagu 时屋子会按门铃叫他；要别人走棋，就在聊天里叫。' : '要谁走棋，就在聊天里叫他。'}</p>
-  </div></div>`;
+  const foot = `<div class="ck-foot l"><p>${now}</p><div class="row">${buttons}</div><p class="err"></p></div>
+    <div class="ck-foot r">2、3、4 或 6 人。先坐下的在最上面、先走，顺时针轮。挪一格，或者隔一颗子跳，能连跳。先全进对面角的赢。${state.who === 'qi' || state.guestRings ? '轮到 Pagu 会按门铃叫他。' : ''}</div>`;
+  const lastChat = chat.at(-1);
+  const chatStrip = wide.matches ? '' : `<div class="ck-chat${ckChat ? ' open' : ''}"><button type="button" class="ck-chat-bar" data-ckchat>跟 Pagu 说话<span class="last">${lastChat ? `${esc(lastChat.name)}：${esc(lastChat.text)}` : ''}</span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l4-4 4 4"/></svg></button><div class="ck-chat-body" id="ck-chat-body"></div></div>`;
+  return `<div class="ck-head"><button class="close" aria-label="合上">×</button></div><div class="ck-wrap"><div class="ck">${svg}${seatTags}</div><div class="ck-info">${statBox}${gameBox}${foot}</div></div>${chatStrip}`;
 }
+let ckChat = false;
+// 手机上下棋时的聊天：把聊天窗口搬进棋盘下面；弹窗重画之前先搬回去，免得跟着被冲掉。
+function chatHome() { const c = $('#chat'); if (c && c.closest('#sheet')) $('aside').querySelector('[data-side=shelf]').before(c); }
+function chatInto(box) { const c = $('#chat'); box.append(c); c.hidden = false; stick = true; drawChat(); }
 function startCheckers(el) {
-  const err = t => { const e = el.querySelector('.err'); if (e) e.textContent = t; };
+  const body = el.querySelector('#ck-chat-body');
+  if (body && ckChat) chatInto(body);
+  el.querySelector('[data-ckchat]')?.addEventListener('click', () => { ckChat = !ckChat; el.querySelector('.ck-chat').classList.toggle('open', ckChat); if (ckChat) chatInto(body); else { chatHome(); drawSide(); } });
+  const err = t => { const e = el.querySelector('.ck-foot .err'); if (e) e.textContent = t; };
   const act = async (path, body = {}) => {
     try { await api(`checkers/${path}`, { name: myName, ...body }); ckSel = null; await refresh(); } catch (x) { err(x.message); }
   };
@@ -1313,6 +1787,9 @@ function drawChat() {
     : '<p class="muted">还没有人说话。</p>';
   if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
   if (stick) el.scrollTop = el.scrollHeight;
+  // 手机上收着的那一行露出最近一句。
+  const last = chat.at(-1);
+  $('#pull-last').innerHTML = last ? `${last.guest ? esc(last.name) : who(last.name)}：${esc(last.text.replace(/\s+/g, ' '))}` : '';
 }
 // 停在最下面时跟着新的话走；往上翻着看时不打扰。
 $('#chat-list').addEventListener('scroll', e => { const el = e.target; if (el.clientHeight) stick = el.scrollHeight - el.scrollTop - el.clientHeight < 40; });
@@ -1407,19 +1884,27 @@ function drawNotes() {
 
 // 笔友名录（RD_2、RD_3）：数据在 Notion，Pagu 维护，屋子只读。客人看到的名字是打码的。信的内容还没接。
 let penpals = null;
+// 笔友（Qi 12/05）：先是一张列表，一行一位：名字、状态、最近往来、话题一行；点一行展开这位的往来：首封、最近、话题、领域、来源、备注。一次只展开一位。
+let penOpen = null;
 function drawPenpals() {
   const p = penpals;
   if (!p) return `${head('笔友')}<p class="muted">……</p>`;
   if (p.state !== 'ok') return `${head('笔友')}<p class="muted">${p.state === 'off' ? '名录还没连上。' : '名录还没读到，过一会儿再来。'}</p>`;
   const replied = p.people.filter(x => x.status === '有回复' || x.status === '多次通信').length;
-  const md = d => { const [, m, n] = d.split('-').map(Number); return `${m}/${n}`; };
-  const span = x => (x.first && x.last && x.first !== x.last ? `${md(x.first)} 到 ${md(x.last)}` : x.first || x.last ? md(x.first ?? x.last) : '');
-  const note = x => [x.source && `来源：${x.source}`, x.note].filter(Boolean).join('\n');
+  const md = d => { const [y, m, n] = d.split('-').map(Number); return `${y !== new Date().getFullYear() ? `${y}/` : ''}${m}/${n}`; };
+  const row = (x, k) => {
+    const open = penOpen === k, when = x.last ?? x.first;
+    const facts = [
+      ['首封', x.first && md(x.first)], ['最近往来', x.last && md(x.last)], ['话题', x.topic], ['领域', x.field], ['来源', x.source], ['备注', x.note],
+    ].filter(([, v]) => v);
+    return `<li class="pp${open ? ' open' : ''}">
+      <button type="button" class="pp-row" data-pp="${k}" aria-expanded="${open}"><span class="pp-name">${esc(x.name)}</span><span class="tag pp-st" data-st="${esc(x.status)}">${esc(x.status || '—')}</span><span class="pp-topic">${esc(x.topic ?? '')}</span><span class="pp-when">${when ? md(when) : ''}</span></button>
+      ${open ? `<div class="pp-more">${facts.length ? `<dl>${facts.map(([k2, v]) => `<dt>${k2}</dt><dd class="passage">${esc(v)}</dd>`).join('')}</dl>` : '<p class="muted">还没有记下什么。</p>'}
+        ${x.url ? `<p><a href="${esc(x.url)}" target="_blank" rel="noopener">在 Notion 里打开这一页</a></p>` : ''}</div>` : ''}</li>`;
+  };
   return `${head('笔友')}
-    <p class="muted">${p.people.length} 位，${replied} 位回过信${p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">在 Notion 里看</a>` : ''}</p>
-    ${p.people.map(x => `<div class="item"><p>${esc(x.name)} <span class="tag">${esc(x.status)}</span> <span class="muted" style="white-space: nowrap">${span(x)}</span></p>
-      ${x.topic ? `<p>${esc(x.topic)}</p>` : ''}${x.field ? `<p class="muted">${esc(x.field)}</p>` : ''}
-      ${note(x) ? `<details><summary class="muted">备注</summary><p class="passage">${esc(note(x))}</p></details>` : ''}</div>`).join('')}`;
+    <p class="muted">${p.people.length} 位，${replied} 位回过信${p.link ? ` · <a href="${esc(p.link)}" target="_blank" rel="noopener">在 Notion 里看名录</a>` : ''}</p>
+    <ul class="pp-list">${p.people.map(row).join('')}</ul>`;
 }
 // 电脑（Qi 12/01）：默认合着（0）。点一下打开，屏幕随机是 Claude 小螃蟹（1）或 email（2）；再点弹出笔友名录；叉掉名录电脑还开着，再点一下合上。
 function tapScreen() {
@@ -1429,7 +1914,7 @@ function tapScreen() {
   setScreen(room, screen);
 }
 async function openPenpals() {
-  penpals = null;
+  penpals = null; penOpen = null;
   openSheet('penpal');
   try { penpals = (await api('penpals', {})).result; } catch { penpals = { state: 'waiting' }; }
   if (sheet === 'penpal') drawSheet();
@@ -1454,17 +1939,39 @@ function drawCalendar() {
 // 表白墙（Pagu 11/26 第 2 条）：软木板上的便利贴，替掉了留言簿。谁都能贴，140 字以内，署登记的名字；最多 30 张，满了挤掉最早的。
 // 不回某一张，要回谁就自己贴一张写上给谁。Qi 能摘任何一张。墙是公开的，私话走抽屉。
 const who = name => name === 'Qi' || name === 'Pagu' ? `<span class="who-${name}">${name}</span>` : esc(name);
+let wallOpen = null; // 放大的是哪一张：便利贴的编号，'new' 是写新的，null 没有放大
 function drawWall() {
-  const qi = state.who === 'qi', list = [...(state.wall ?? [])].reverse();
-  return `${head('表白墙')}
-    <p class="muted">${list.length}/30 张。墙是公开的，谁都看得见；满了再贴，最早的那张会掉下来。</p>
-    <form class="stack" id="f-wall">
-      <textarea name="text" rows="2" maxlength="140" placeholder="写一张便利贴，140 字以内" aria-label="便利贴" required></textarea>
-      <div class="row"><button class="btn">贴上</button><span class="err"></span></div></form>
-    ${list.length ? `<div class="wall">${list.map(n => `<div class="postit">
-      <p class="passage">${esc(n.text)}</p>
-      <p class="by"><span>${who(n.name)} · ${when(n.t)}</span>${qi ? `<button class="btn no small" data-take="${esc(n.id)}">摘下</button>` : ''}</p></div>`).join('')}</div>`
-      : '<p class="muted">墙上还没有便利贴。</p>'}`;
+  const qi = state.who === 'qi', list = state.wall ?? [];
+  const shot = room && boardShot(room, renderer), lay = room ? wallLayout(room, list) : [];
+  const byId = new Map(list.map(n => [n.id, n])), at = new Map(lay.map(L => [L.id, L]));
+  if (wallOpen && wallOpen !== 'new' && !byId.has(wallOpen)) wallOpen = null;
+  const pal = L => `--c:${L.color};--p:${L.pinColor};--r:${L.r.toFixed(1)}deg`;
+  const notes = lay.map(L => { const n = byId.get(L.id); return `<button class="pn" data-open="${esc(n.id)}" aria-label="${esc(n.name)} 的便利贴"
+    style="left:${((L.u - L.w / 2) * 100).toFixed(2)}%;top:${((L.v - L.h / 2) * 100).toFixed(2)}%;width:${(L.w * 100).toFixed(2)}%;height:${(L.h * 100).toFixed(2)}%;${pal(L)}"><span>${esc(n.text)}</span><i></i></button>`; }).join('');
+  const cal = shot?.cal ? `<button class="cal-hot" data-cal aria-label="日历：签到" title="日历：签到" style="left:${shot.cal[0] * 100}%;top:${shot.cal[1] * 100}%;width:${(shot.cal[2] - shot.cal[0]) * 100}%;height:${(shot.cal[3] - shot.cal[1]) * 100}%"></button>` : '';
+  let big = '';
+  if (wallOpen === 'new') big = `<div class="pn-veil" data-veil><form class="pn-big" id="f-wall" style="--c:#fff4b0;--p:#ff8400;--r:-1.5deg"><i></i>
+      <textarea name="text" maxlength="140" placeholder="写一张便利贴，140 字以内。墙是公开的，谁都看得见；私话放抽屉。" aria-label="便利贴" required autofocus></textarea>
+      <p class="by"><span class="err"></span><button class="btn">贴上</button></p></form></div>`;
+  else if (wallOpen) {
+    const n = byId.get(wallOpen), L = at.get(wallOpen);
+    big = `<div class="pn-veil" data-veil><div class="pn-big" style="${pal(L)}"><i></i><p class="passage">${esc(n.text)}</p>
+      <p class="by"><span>${who(n.name)} · ${when(n.t)}</span>${qi ? `<button class="btn no small" data-take="${esc(n.id)}">摘下</button>` : ''}</p></div></div>`;
+  }
+  return `<h2 class="wall-head"><span>表白墙</span><span class="count">${list.length}/30${list.length >= 30 ? '，再贴最早的那张会掉下来' : ''}</span>
+      <button type="button" class="btn" data-new>写一张</button><button class="close" aria-label="合上">×</button></h2>
+    <div class="cork" style="${shot ? `background-image:url(${shot.url})` : ''}">${notes}${cal}${big}</div>`;
+}
+function startWall(el) {
+  el.style.setProperty('--ar', (room && boardShot(room, renderer)?.aspect) || 1);
+  el.querySelector('.cork').addEventListener('click', e => {
+    const o = e.target.closest('[data-open]'), v = e.target.closest('[data-veil]');
+    if (o) { wallOpen = o.dataset.open; drawSheet(); }
+    else if (e.target.closest('[data-cal]')) openSheet('calendar');
+    else if (v && e.target === v) { wallOpen = null; drawSheet(); }
+  });
+  el.querySelector('[data-new]').onclick = () => { if (nameless(() => { wallOpen = 'new'; openSheet('wall'); })) return; wallOpen = 'new'; drawSheet(); };
+  el.querySelector('#f-wall textarea')?.focus();
 }
 
 // 一本书（RD_3，Qi 11/24）：笔记都在 Notion，在这里写的也添到 Notion 里。
@@ -1534,6 +2041,7 @@ function drawBookNotes() {
 
 function drawSheet() {
   const el = $('#sheet');
+  chatHome();
   reader?.close();
   reader = null;
   el.dataset.k = sheet;
@@ -1544,9 +2052,11 @@ function drawSheet() {
     : drawPenpals();
   el.querySelector('.close').onclick = () => el.close();
   if (sheet === 'checkers') startCheckers(el);
+  if (sheet === 'wall') startWall(el);
+  el.querySelector('.pp-list')?.addEventListener('click', e => { const b = e.target.closest('[data-pp]'); if (!b) return; const k = Number(b.dataset.pp); penOpen = penOpen === k ? null : k; drawSheet(); el.querySelector(`[data-pp="${k}"]`)?.focus(); });
   if (el.querySelector('#f-wall')) wire(el.querySelector('#f-wall'), d => {
     if (nameless(() => openSheet('wall'))) throw new Error('先登记名字。');
-    return api('wall', { name: myName, text: d.get('text') });
+    return api('wall', { name: myName, text: d.get('text') }).then(r => { wallOpen = null; return r; });
   });
   if (el.querySelector('#f-note')) { startReader(); startNotes(); startNoteForm(); startBookState(); drawBookNotes(); }
   el.querySelectorAll('[data-take]').forEach(b => b.onclick = async () => {
@@ -1580,7 +2090,7 @@ async function openSheet(name) {
 }
 $('#sheet').addEventListener('close', () => {
   if ($('#sheet').open) return;
-  sheet = null; reader?.close(); reader = null;
+  chatHome(); sheet = null; wallOpen = null; reader?.close(); reader = null;
   $('#sheet').classList.remove('beside'); document.body.classList.remove('sheet-beside');
   drawSide(); tellHere();
 });
@@ -1612,9 +2122,10 @@ async function refresh() {
   drawSide();
   drawSongs();
   // 弹窗里有正在写的字就不重画，免得冲掉。
-  const writing = [...$('#sheet').querySelectorAll('input, textarea')].some(f => f === document.activeElement || f.value !== f.defaultValue);
+  const writing = [...$('#sheet').querySelectorAll('input, textarea')].filter(f => !f.closest('#chat')).some(f => f === document.activeElement || f.value !== f.defaultValue);
   if (sheet === 'book') { drawBookState(); loadNotes().catch(() => {}); }
   else if (sheet && sheet !== 'notes' && sheet !== 'penpal' && !writing) drawSheet();
+  notifyRefresh();
   if (!room) await initScene();
   spots = colorBooks(room, state.shelf);
   placeRoomLights();
@@ -1626,6 +2137,28 @@ async function refresh() {
     place(poseOf(view));
   }
 }
+// 通知中心（Qi 12/05，在 notify.js）：点一张通知，走到那件东西跟前再打开。在外面的先进屋。
+const settled = () => new Promise(r => { const f = () => (moving || !room ? requestAnimationFrame(f) : r()); requestAnimationFrame(f); });
+const PLACE = { note: 'desk', song: 'stereo', ck: 'coffee', wall: 'stereo', cal: 'stereo' };
+async function jumpTo(src) {
+  if (src === 'wb') return openWorld();
+  if ($('#sheet').open) $('#sheet').close();
+  if (view === 'intero') { enter(); await settled(); if (view === 'intero') return; }
+  const to = PLACE[src];
+  if (to && view !== to) { go(to); await settled(); }
+  if (src === 'note') { drawerOpen = true; show(room, wanted()); drawSide(); openSheet('notes'); }
+  else if (src === 'song') setStereo(true);
+  else if (src === 'ck') openSheet('checkers');
+  else if (src === 'wall') openSheet('wall');
+  else if (src === 'cal') openSheet('calendar');
+  else if (src === 'bell') {
+    // 门铃的在聊天里：手机上把聊天拉开。
+    if (!wide.matches) { $('aside').classList.add('open'); document.body.classList.add('sheet-up'); }
+    stick = true; drawChat();
+  }
+}
+startNotify({ state: () => state, key: () => key, me: () => myName, jump: jumpTo });
+
 $('#f-key').onsubmit = e => { e.preventDefault(); key = e.target.key.value; store.set('house-key', key); refresh(); };
 $('#f-name').onsubmit = async e => {
   e.preventDefault();
@@ -1641,7 +2174,7 @@ refresh();
 setInterval(() => refresh().catch(() => {}), 30e3);
 // 拍截图用：?debug 时让外面能换视图、开抽屉。
 if (new URLSearchParams(location.search).has('debug')) {
-  window.house = { go, drawer: () => { drawerOpen = !drawerOpen; show(room, wanted()); drawSide(); flashAll(); }, view: () => view, ready: () => !!room && !moving, sheet: openSheet, world: openWorld, lights: toggleLights,
+  window.house = { go, drawer: () => { drawerOpen = !drawerOpen; show(room, wanted()); drawSide(); flashAll(); }, view: () => view, ready: () => !!room && !moving, sheet: openSheet, book: id => openBook(id), world: openWorld, lights: toggleLights,
     screen: tapScreen, room: () => room, cam: () => camera, state: () => state, stereo: () => player,
     targets: () => targets().map(t => t.outline.map(o => `${o.name}:${o.visible}`)), outlined: () => outline.selectedObjects.map(o => o.name) };
 }

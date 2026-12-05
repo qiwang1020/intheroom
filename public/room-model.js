@@ -6,7 +6,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const PITCH = 3.3;
 // Qi scene 的竖向视角：两台 ISO 30°，ZOOM 45°（Qi 11/09）。
-const FRAME = 256 / 149;
+export const FRAME = 256 / 149;
 // 手机竖屏上的 ZOOM（Qi 11/10 RD_3）：不再放大竖向视角保左右，保住竖向视角、裁左右，对准主角。RD_3 写 30°，Qi 看了说太窄，先放到 45°。
 export const PORTRAIT_ZOOM_FOV = 45;
 // 代码自己管显示不显示的零件（墙、屋顶、地板、草皮、花池按阶段；抽屉、Pagu 按视图）。别的零件在建好的房间里就显示。
@@ -24,8 +24,8 @@ const MAT_OVERRIDE = {};
 const LAMP = { spot: 2, bulb: 3, glass: 1.6 };
 // 屋里开灯（Qi 11/10 RD_3）：日光灯的冷白，从外面看窗户透出来。PAGU 夜里微微发橙光。
 const FLUO = { color: 0xeef4ff, glass: 0.35 };
-// 电脑屏幕开着时自己发光。
-const SCREEN_GLOW = 0.9;
+// 电脑屏幕开着时自己发光，底色和图一样亮（Qi 12/05）。
+const SCREEN_WHITE = 0xe6e6e6;
 // 书架里光暗，书的颜色照原样会发黑，提亮一点。
 const CLOTH_LIFT = 2;
 // 没读的书（Qi 11/24）：白封皮，灰字。
@@ -156,14 +156,13 @@ export async function loadRoom(url, layoutUrl) {
   const face = (obj, n) => obj?.children.find(c => c.name === n || c.name.startsWith(`${n}_`));
   const closed = lid('MAC_Top_MAC_Closed'), opened = lid('MAC_Top_MAC_Open');
   const screen = { closed, opened, faces: { 1: face(opened, 'Claude'), 2: face(opened, 'Email') } };
-  for (const f of Object.values(screen.faces)) f?.traverse(m => {
-    if (!m.isMesh) return;
-    m.material = m.material.clone();
-    m.material.emissive = new THREE.Color(0xffffff);
-    m.material.emissiveMap = m.material.map ?? null;
-    m.material.emissiveIntensity = SCREEN_GLOW;
+  // 屏幕自己发光（Qi 12/05）：底色那块（MAT_MAC_Screen_Glow）和中间的图都换成不受灯影响的材质，亮度一样，看不出图的边；开关灯都不变。
+  const lit = m => {
+    m.material = new THREE.MeshBasicMaterial({ name: m.material.name, map: m.material.map ?? null, color: SCREEN_WHITE, side: m.material.side, toneMapped: false });
     m.castShadow = false;
-  });
+  };
+  for (const f of Object.values(screen.faces)) f?.traverse(m => m.isMesh && lit(m));
+  opened?.traverse(m => m.isMesh && m.material.name === 'MAT_MAC_Screen_Glow' && lit(m));
   // 合着的那半边里也有两块屏，一直藏着。
   for (const n of ['Claude', 'Email']) { const f = face(closed, n); if (f) f.visible = false; }
   setScreen({ screen }, 0);
@@ -358,6 +357,150 @@ export function dress(room, s) {
   }
 }
 
+// 软木板上的便利贴（Qi 12/05）：表白墙上有几张，模型里就钉几张。模型里原来那三张收起来当样子，颜色从它们三张里挑；
+// 位置随机但每张固定（按便利贴的编号算），避开拍立得、明信片和日历，彼此尽量少叠；歪一点，顶上一颗图钉。
+// 弹窗里的平面软木板用同一套位置，所以模型里和弹窗里一一对得上。
+const seeded = id => { let h = 2166136261; for (const c of String(id)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; };
+function boardInfo(room) {
+  if (room.board !== undefined) return room.board;
+  const cb = room.parts.Cork_Message_Board, cork = cb?.getObjectByName('MessageBoard');
+  const stickers = cb ? cb.children.filter(c => c.name.startsWith('BoardStiker')) : [];
+  if (!cork || !stickers.length) return (room.board = null);
+  cb.updateWorldMatrix(true, true);
+  const area = new THREE.Box3().setFromObject(cork), frame = new THREE.Box3().setFromObject(cb);
+  // 板面朝哪：最薄的那一边，朝着近景相机的那一面。
+  const size = area.getSize(new THREE.Vector3()), axis = ['x', 'y', 'z'].reduce((a, k) => (size[k] < size[a] ? k : a), 'x');
+  const normal = new THREE.Vector3()[`set${axis.toUpperCase()}`](1);
+  const eye = room.cameras[VIEWS.stereo.camera]?.eye ?? new THREE.Vector3(1, 0, 0);
+  if (normal.dot(new THREE.Vector3().subVectors(eye, area.getCenter(new THREE.Vector3()))) < 0) normal.negate();
+  const up = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3().crossVectors(up, normal).normalize();
+  // 板上的坐标：u 从左往右，v 从上往下，都是 0–1（按整块板连框算）。
+  const fmin = frame.min.clone(), fmax = frame.max.clone(), fc = frame.getCenter(new THREE.Vector3());
+  const half = { w: Math.abs(new THREE.Vector3().subVectors(fmax, fmin).dot(right)) / 2, h: (fmax.y - fmin.y) / 2 };
+  const toUV = p => { const d = new THREE.Vector3().subVectors(p, fc); return [0.5 + d.dot(right) / (2 * half.w), 0.5 - d.y / (2 * half.h)]; };
+  const toWorld = (u, v, lift = 0) => fc.clone().addScaledVector(right, (u - 0.5) * 2 * half.w).addScaledVector(up, (0.5 - v) * 2 * half.h).addScaledVector(normal, lift);
+  const box2 = b => { const a = toUV(b.min), c = toUV(b.max); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[0], c[0]), Math.max(a[1], c[1])]; };
+  // 挡着的：拍立得、明信片，和钉在板上的日历。
+  const busy = cb.children.filter(c => /^(Polaroid|Postcard)/.test(c.name)).map(c => box2(new THREE.Box3().setFromObject(c)));
+  const cal = room.parts.Calendar && new THREE.Box3().setFromObject(room.parts.Calendar);
+  if (cal && cal.intersectsBox(frame)) busy.push(box2(cal));
+  const t = stickers[0], tb = new THREE.Box3().setFromObject(t), tc = tb.getCenter(new THREE.Vector3());
+  const size2 = box2(tb), note = { w: size2[2] - size2[0], h: size2[3] - size2[1] };
+  const inner = box2(area);
+  const pins = cb.children.filter(c => c.name.startsWith('Thumbtacks_Small'));
+  // 样子收起来，钉出来的都放在这一组里。
+  for (const x of stickers) x.visible = false;
+  const group = new THREE.Group(); group.name = 'WALL_NOTES'; cb.add(group);
+  room.board = { cb, group, stickers, pins, normal, right, up, toUV, toWorld, busy, note, inner, tc, half, fc, lift: tc.clone().sub(fc).dot(normal), notes: [] };
+  return room.board;
+}
+// 一张便利贴落在哪：u、v 是中心，r 是歪的角度（度），c 是第几种颜色，pin 是第几颗图钉。
+export function wallLayout(room, notes) {
+  const B = boardInfo(room);
+  if (!B) return [];
+  const { inner, note, busy } = B, placed = [];
+  const hit = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+  // 从最早的那张开始钉，后来的找空地，旧的不挪。
+  return [...notes].sort((a, b) => (a.t < b.t ? -1 : 1)).map(n => {
+    const rnd = seeded(n.id);
+    let best = null;
+    for (let i = 0; i < 40; i++) {
+      const u = inner[0] + note.w / 2 + 0.01 + rnd() * (inner[2] - inner[0] - note.w - 0.02);
+      const v = inner[1] + note.h / 2 + 0.02 + rnd() * (inner[3] - inner[1] - note.h - 0.03);
+      const r = [u - note.w / 2, v - note.h / 2, u + note.w / 2, v + note.h / 2];
+      const cost = busy.reduce((s, b) => s + hit(r, b) * 6, 0) + placed.reduce((s, p) => s + hit(r, p.rect), 0);
+      if (!best || cost < best.cost) best = { u, v, rect: r, cost };
+      if (cost === 0) break;
+    }
+    const c = Math.floor(rnd() * B.stickers.length), pin = Math.floor(rnd() * Math.max(1, B.pins.length));
+    const hex = o => { let col = null; o?.traverse(m => { if (!col && m.isMesh) col = `#${m.material.color.getHexString()}`; }); return col; };
+    const out = { id: n.id, u: best.u, v: best.v, w: note.w, h: note.h, r: (rnd() - 0.5) * 14, c, pin, color: hex(B.stickers[c]) ?? '#ffe77a', pinColor: hex(B.pins[pin]) ?? '#ff8400', rect: best.rect };
+    placed.push(out);
+    return out;
+  });
+}
+// 按表白墙钉便利贴。只在数量或编号变了时重钉。
+export function pinNotes(room, notes = []) {
+  const B = boardInfo(room);
+  if (!B) return;
+  const key = notes.map(n => n.id).join(',');
+  if (B.key === key) return;
+  B.key = key;
+  for (const c of B.group.children.splice(0)) c.removeFromParent?.();
+  B.group.clear();
+  const inv = new THREE.Matrix4().copy(B.cb.matrixWorld).invert();
+  const toLocal = B.cb.getWorldQuaternion(new THREE.Quaternion()).invert();
+  for (const L of wallLayout(room, notes)) {
+    const tmpl = B.stickers[L.c], tb = new THREE.Box3().setFromObject(tmpl), tcw = tb.getCenter(new THREE.Vector3());
+    const at = B.toWorld(L.u, L.v, tcw.clone().sub(B.fc).dot(B.normal));
+    const turn = new THREE.Quaternion().setFromAxisAngle(B.normal, THREE.MathUtils.degToRad(-L.r));
+    const note = tmpl.clone(); note.visible = true;
+    // 世界里：绕板面的法线转，再挪到 at。换回软木板自己的坐标系。
+    const wq = turn.clone().multiply(tmpl.getWorldQuaternion(new THREE.Quaternion()));
+    const wo = tmpl.getWorldPosition(new THREE.Vector3()).sub(tcw).applyQuaternion(turn).add(at);
+    note.quaternion.copy(toLocal).multiply(wq);
+    note.position.copy(wo.applyMatrix4(inv));
+    note.scale.copy(tmpl.scale);
+    B.group.add(note);
+    const ptm = B.pins[L.pin];
+    if (ptm) {
+      const pb = new THREE.Box3().setFromObject(ptm), pc = pb.getCenter(new THREE.Vector3());
+      const top = at.clone().addScaledVector(B.up, (L.h * 2 * B.half.h) * 0.36).addScaledVector(B.normal, 0.004);
+      const top2 = top.sub(at).applyQuaternion(turn).add(at);
+      const pin = ptm.clone(); pin.visible = true;
+      const po = ptm.getWorldPosition(new THREE.Vector3()).sub(pc).add(top2);
+      pin.quaternion.copy(toLocal).multiply(ptm.getWorldQuaternion(new THREE.Quaternion()));
+      pin.position.copy(po.applyMatrix4(inv));
+      B.group.add(pin);
+    }
+  }
+}
+// 弹窗里的平面软木板：照模型里板子的样子正对着拍一张（不带便利贴，便利贴网页上画）。拍一次留着。
+export function boardShot(room, renderer, px = 1100) {
+  const B = boardInfo(room);
+  if (!B) return null;
+  if (B.shot) return B.shot;
+  const scene = new THREE.Scene();
+  const board = B.cb.clone(true);
+  board.getObjectByName('WALL_NOTES')?.removeFromParent();
+  board.visible = true;
+  B.cb.parent.updateWorldMatrix(true, false);
+  board.applyMatrix4(B.cb.parent.matrixWorld);
+  scene.add(board);
+  const cal = room.parts.Calendar;
+  if (cal) { const c = cal.clone(true); c.visible = true; c.applyMatrix4(cal.parent.matrixWorld); scene.add(c); }
+  board.traverse(m => { if (m.isMesh) { m.visible = true; } });
+  scene.add(new THREE.AmbientLight(0xfff4e6, 1.1));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.copy(B.fc).addScaledVector(B.normal, 2).add(new THREE.Vector3(0, 1.2, 0)).addScaledVector(B.right, -0.6);
+  sun.target.position.copy(B.fc);
+  scene.add(sun, sun.target);
+  scene.environment = null;
+  const aspect = B.half.w / B.half.h, W = px, H = Math.round(px / aspect);
+  const cam = new THREE.OrthographicCamera(-B.half.w, B.half.w, B.half.h, -B.half.h, 0.01, 5);
+  cam.position.copy(B.fc).addScaledVector(B.normal, 1);
+  cam.up.set(0, 1, 0);
+  cam.lookAt(B.fc);
+  const rt = new THREE.WebGLRenderTarget(W, H, { samples: 4 });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, cam);
+  const buf = new Uint8Array(W * H * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, W, H, buf);
+  renderer.setRenderTarget(was);
+  rt.dispose();
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) img.data.set(buf.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+  g.putImageData(img, 0, 0);
+  const calBox = cal ? (() => { const b = new THREE.Box3().setFromObject(cal); const a = B.toUV(b.min), c = B.toUV(b.max); return [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[0], c[0]), Math.max(a[1], c[1])]; })() : null;
+  B.shot = { url: cv.toDataURL('image/png'), aspect, cal: calBox };
+  return B.shot;
+}
+
 export function show(room, names) {
   for (const [name, obj] of Object.entries(room.parts)) obj.visible = names.has(name);
 }
@@ -423,6 +566,16 @@ export function cameraPose(room, view, plots, portrait = false) {
   const back = new THREE.Vector3(0, 0, 1).applyQuaternion(base.quat).multiplyScalar((n - 1) * 3.5);
   pose.eye.add(c).add(back);
   return pose;
+}
+
+// 近景的主角在哪（世界坐标）：竖屏手机上一进近景先拖到它（Qi 12/05）。
+export function subjectCenter(room, view) {
+  const list = VIEWS[view]?.subject ?? [];
+  const subject = Object.keys(room.parts).filter(n => matches(list, n)).map(n => room.parts[n]);
+  if (!subject.length) return null;
+  const box = new THREE.Box3();
+  for (const o of subject) box.expandByObject(o);
+  return box.getCenter(new THREE.Vector3());
 }
 
 // 光线穿过的零件，由近到远，看不见的跳过。part 是顶层零件名，names 是一路上所有节点的名字。

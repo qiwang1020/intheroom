@@ -15,6 +15,7 @@ import * as penpals from './lib/penpals.js';
 import * as names from './lib/names.js';
 import * as here from './lib/presence.js';
 import { guestRings, setGuestRings } from './lib/inject.js';
+import * as WX from './lib/weather.js';
 
 // 两把钥匙：HOUSE_KEY 给串门的人，看得到屋子、留言簿、聊天和签到，能签留言簿、能说话，看不到便签；QI_KEY 是家里人的，网页全看、能写，MCP 也用它。
 const QI_KEY = process.env.QI_KEY;
@@ -123,6 +124,18 @@ app.get('/api/chat/stream', (req, res) => {
   const beat = setInterval(() => res.write(': \n\n'), 25e3);
   res.on('close', () => { off(); offStereo(); offGame(); clearInterval(beat); here.leave(conn); });
 });
+// 通知中心（Qi 12/05）：顶上两只表的天气。客人可以带上自己选的城市（存在他自己的设备上），只换他自己看到的；Qi 换的存进局面。
+app.get('/api/notify', async (req, res) => {
+  const who = level(req);
+  if (!who) return res.status(401).json({ error: '口令不对' });
+  const q = req.query, mine = q.lat && q.lon ? { name: q.name, admin: q.admin, country: q.country, lat: q.lat, lon: q.lon, tz: q.tz } : null;
+  res.json(await WX.forPage(who, mine));
+});
+app.get('/api/city', async (req, res) => {
+  if (!level(req)) return res.status(401).json({ error: '口令不对' });
+  try { res.json(await WX.search(req.query.q)); } catch (e) { res.status(400).json({ error: e.message }); }
+});
+app.post('/api/notify/city', qi(body => WX.setCity(body)));
 // 世界书（Pagu 11/25）：v1 只有 Qi 能翻。翻到哪一页记下来，下次从那儿打开。
 app.post('/api/worldbook', qi(() => B.forQi()));
 app.post('/api/worldbook/at', qi(({ at }) => { B.turn(at); }));
