@@ -494,7 +494,7 @@
     box-shadow: 0 .15cqw .3cqw rgba(0, 0, 0, .25), .3cqw .8cqw 1.2cqw -.5cqw rgba(40, 20, 5, .6);
     background-image: linear-gradient(to bottom, rgba(0, 0, 0, .05), transparent 30%); transition: transform .15s; overflow: visible; }
   .pn:hover { transform: rotate(var(--r)) scale(1.08); z-index: 2; }
-  .pn > span { position: absolute; inset: 18% 9% 8%; overflow: hidden; font-size: 1.05cqw; line-height: 1.35; color: rgba(40, 32, 20, .75); text-align: left; overflow-wrap: anywhere; }
+  .pn > span { position: absolute; inset: 18% 9% 8%; overflow: hidden; font-size: 1.05cqw; line-height: 1.35; color: #111; text-align: left; overflow-wrap: anywhere; }
   .pn > i { position: absolute; top: 4%; left: 50%; width: 1.1cqw; height: 1.1cqw; margin-left: -.55cqw; border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .75), var(--p) 45%, color-mix(in srgb, var(--p) 55%, #000)); box-shadow: .1cqw .2cqw .2cqw rgba(0, 0, 0, .4); }
   .cal-hot { position: absolute; border: 0; padding: 0; background: none; cursor: pointer; }
@@ -503,7 +503,7 @@
   .pn-veil { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(20, 12, 4, .35); border-radius: 2px; }
   .pn-big { position: relative; width: min(78%, 420px); aspect-ratio: 1; padding: 13% 9% 7%; display: flex; flex-direction: column; background: var(--c);
     transform: rotate(var(--r)); box-shadow: 0 2px 3px rgba(0, 0, 0, .2), 6px 18px 30px -8px rgba(30, 15, 0, .7);
-    background-image: linear-gradient(to bottom, rgba(0, 0, 0, .05), transparent 18%); color: #2f281c; font-size: 17px; animation: pop .22s ease-out; }
+    background-image: linear-gradient(to bottom, rgba(0, 0, 0, .05), transparent 18%); color: #111; font-size: 17px; animation: pop .22s ease-out; }
   @keyframes pop { from { transform: rotate(var(--r)) scale(.3); opacity: 0; } }
   .pn-big > i { position: absolute; top: 4.5%; left: 50%; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%;
     background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .75), var(--p) 45%, color-mix(in srgb, var(--p) 55%, #000)); box-shadow: 2px 3px 3px rgba(0, 0, 0, .35); }
