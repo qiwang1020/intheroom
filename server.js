@@ -136,9 +136,11 @@ app.get('/api/city', async (req, res) => {
   try { res.json(await WX.search(req.query.q)); } catch (e) { res.status(400).json({ error: e.message }); }
 });
 app.post('/api/notify/city', qi(body => WX.setCity(body)));
-// 世界书（Pagu 11/25）：v1 只有 Qi 能翻。翻到哪一页记下来，下次从那儿打开。
-app.post('/api/worldbook', qi(() => B.forQi()));
+// 世界书（Pagu 11/25）：有钥匙的都能翻（Qi 12/05：不用对客人藏），客人只读。Qi 翻到哪一页记下来，下次从那儿打开。
+app.post('/api/worldbook', anyone(who => B.forPage(who)));
 app.post('/api/worldbook/at', qi(({ at }) => { B.turn(at); }));
+// Qi 在屋里改一个条目的「描述」或「发生了什么」，写回 Notion（Qi 12/05）。客人改不了。
+app.post('/api/worldbook/edit', qi(body => B.edit(body)));
 
 // MCP：无状态的 streamable HTTP，每个请求一个新的 server，局面都在 state.json 里。
 app.post('/mcp/:key', express.json({ limit: '1mb' }), async (req, res) => {

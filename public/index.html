@@ -369,6 +369,21 @@
   #wbook .toc button:hover { color: #9a5a17; }
   #wbook .toc .n { flex: none; min-width: 2.2em; color: var(--muted); font-size: .85em; }
   #wbook .msg { color: var(--muted); }
+  #wbook .pen { position: absolute; bottom: 18px; z-index: 2; border: 1px solid var(--line); border-radius: 999px; background: rgba(255, 250, 238, .7); color: var(--muted); font: inherit; font-size: .72em; letter-spacing: .2em; text-indent: .2em; padding: 2px 10px; cursor: pointer; opacity: .55; }
+  #wbook .l .pen { left: 42px; } #wbook .r .pen { right: 42px; }
+  #wbook .pen:hover { opacity: 1; color: #9a5a17; border-color: #9a5a17; }
+  #wbook .wedit { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 12px; padding: 34px 7% 22px; background: var(--paper); border-radius: 3px; box-shadow: 0 24px 70px rgba(0, 0, 0, .6); overflow: auto; }
+  #wbook .wedit[hidden] { display: none; }
+  #wbook .wtitle { margin: 0; font-weight: 600; font-size: 1.3em; letter-spacing: .06em; }
+  #wbook .wedit label { display: flex; flex-direction: column; gap: 4px; font-size: .75em; letter-spacing: .15em; color: var(--muted); }
+  #wbook .wedit label:last-of-type { flex: 1; }
+  #wbook .wedit textarea { flex: 1; min-height: 4.5em; resize: vertical; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 252, 244, .75); color: var(--ink); font: inherit; font-size: 1.33em; letter-spacing: normal; line-height: 1.75; padding: 8px 10px; }
+  #wbook .wedit textarea:focus { outline: 1px solid #b07a3a; }
+  #wbook .wbar { display: flex; align-items: center; gap: 8px; }
+  #wbook .wbar .wmsg { flex: 1; font-size: .8em; color: #9a3a17; }
+  #wbook .wbar .btn { color: var(--ink); font: inherit; font-size: .85em; height: auto; line-height: 1.5; padding: 5px 16px; }
+  #wbook .wbar .wsave { border-color: #9a5a17; color: #9a5a17; }
+  #wbook .wnote { margin: 0; font-size: .7em; color: var(--muted); }
   #wbook .edge { position: absolute; top: 0; bottom: 0; width: 34px; border: 0; padding: 0; background: none; cursor: pointer; z-index: 1; }
   #wbook .edge.prev { left: 0; } #wbook .edge.next { right: 0; }
   #wbook .edge.prev:hover { background: linear-gradient(to right, rgba(70, 45, 15, .12), transparent); }
@@ -663,7 +678,9 @@
   <div class="st-pane" id="st-chat"></div>
 </section>
 <dialog id="sheet"></dialog>
-<dialog id="wbook" aria-label="世界书"><button class="close" aria-label="合上">×</button><div class="spread" tabindex="-1" autofocus></div><div class="measure" aria-hidden="true"><section class="leaf l"></section></div></dialog>
+<dialog id="wbook" aria-label="世界书"><button class="close" aria-label="合上">×</button><div class="spread" tabindex="-1" autofocus></div>
+<form class="wedit" hidden><p class="wtitle"></p><label>描述<textarea name="desc" rows="3"></textarea></label><label>发生了什么<textarea name="what" rows="12"></textarea></label>
+<div class="wbar"><span class="wmsg" role="status"></span><button type="button" class="btn wcancel">算了</button><button class="btn wsave">存，写回 Notion</button></div><p class="wnote">只改这两栏。前后没动的字，粗体、斜体、链接都原样留着；改之前的字屋子记了一份。</p></form><div class="measure" aria-hidden="true"><section class="leaf l"></section></div></dialog>
 <div id="gate" hidden>
   <form id="f-key"><input name="key" type="password" placeholder="房间口令" aria-label="房间口令" autocomplete="current-password"><button class="btn">进来</button></form>
   <form id="f-name" hidden><input name="name" maxlength="20" placeholder="登记一个名字" aria-label="登记一个名字" autocomplete="nickname" required><button class="btn">进屋</button><span class="err" role="alert"></span>
@@ -1083,8 +1100,8 @@ function targets() {
     return [
       // 抽屉开着时，Qi 点里面的便签：看 Pagu 塞的，也能塞一张给他（Pagu 11/26 第 10 条）。
       ...(drawerOpen && qi ? [T(['SITCKER_MARKED', 'SITCKER_BLANK'], ['SITCKER_MARKED', 'SITCKER_BLANK'], { act: 'notes' }, true)] : []),
-      // 世界书（Pagu 11/25）：桌上那本，模型里还叫 AGENDA。v1 只有 Qi 能翻，客人看得见书，点不开。
-      ...(qi ? [T(['AGENDA'], ['AGENDA'], { act: 'worldbook' })] : []),
+      // 世界书（Pagu 11/25）：桌上那本，模型里还叫 AGENDA。Qi 12/05：客人也能翻，只读。
+      T(['AGENDA'], ['AGENDA'], { act: 'worldbook' }),
       T(['PAGU'], ['PAGU'], { act: 'crab' }),
       // 电脑（Qi 12/01）：合着的点一下打开，屏幕随机是 Claude 小螃蟹或 email；再点弹出笔友名录；叉掉以后再点合上。
       T(['MAC'], ['MAC'], { act: 'monitor' }),
@@ -1413,8 +1430,9 @@ function playPause() {
 $('#music').onclick = playPause;
 $('#stereo-close').onclick = () => setStereo(false);
 
-// 世界书（Pagu 11/25）：书桌上那本，以前是 AGENDA。内容全在 Notion，屋子只读；页序和目录由服务端排好。
-// 电脑上摊开两页（封面单独在右边），窄屏一次一页；左右键、点页边、滑动都能翻。翻到哪一页记在局面里，下次从那儿打开。
+// 世界书（Pagu 11/25）：书桌上那本，以前是 AGENDA。内容全在 Notion；页序和目录由服务端排好。
+// 电脑上摊开两页（封面单独在右边），窄屏一次一页；左右键、点页边、滑动都能翻。Qi 翻到哪一页记在局面里，下次从那儿打开；客人从封面翻起。
+// Qi 12/05：客人只读；Qi 在条目页角上点「改」，改「描述」和「发生了什么」，存的时候写回 Notion。
 // 书不滚：一页放不下的接到下一页（Qi 11/25）。先在一张看不见的页上量，满了就换页，长段落从句号逗号处断开；标题不留在页底。
 let world = null, sheets = [], wpage = 0, wsave = null;
 const wb = $('#wbook');
@@ -1473,7 +1491,7 @@ function paginate() {
     m.className = `leaf ${cls} l`;
     const fits = list => { m.innerHTML = chrome + list.map(b => b.html).join(''); return m.scrollHeight <= m.clientHeight + 1; };
     let cur = [], made = 0;
-    const flush = () => { sheets.push({ key: p.key, cls, chrome, html: cur.map(b => b.html).join('') }); cur = []; made++; };
+    const flush = () => { sheets.push({ key: p.key, cls, chrome, html: cur.map(b => b.html).join(''), editable: p.page === 'item' || p.page === 'region' }); cur = []; made++; };
     const queue = [...blocks];
     while (queue.length) {
       const b = queue.shift();
@@ -1498,7 +1516,8 @@ function drawWorld() {
     return;
   }
   const s = wspread(wpage);
-  const leaf = (x, side) => (x ? `<section class="leaf ${x.cls} ${side}">${x.chrome}${x.html}</section>` : `<section class="leaf blank ${side}"></section>`);
+  const pen = x => (world.canEdit && x.editable ? `<button class="pen" type="button" data-edit="${esc(x.key)}" title="改这一条，存的时候写回 Notion">改</button>` : '');
+  const leaf = (x, side) => (x ? `<section class="leaf ${x.cls} ${side}">${x.chrome}${x.html}${pen(x)}</section>` : `<section class="leaf blank ${side}"></section>`);
   box.innerHTML = (wper() === 2 ? leaf(sheets[2 * s - 1], 'l') + leaf(sheets[2 * s], 'r') : leaf(sheets[s], s % 2 ? 'l' : 'r'))
     + `<button class="edge prev" type="button" aria-label="上一页"${s ? '' : ' disabled'}></button><button class="edge next" type="button" aria-label="下一页"${s < wcount() - 1 ? '' : ' disabled'}></button>`;
 }
@@ -1510,13 +1529,14 @@ function wgo(i) {
   const k = sheets[wpage].key;
   if (k === world.at) return;
   world.at = k;
+  if (state?.who !== 'qi') return; // 客人翻的不记
   clearTimeout(wsave);
   wsave = setTimeout(() => api('worldbook/at', { at: k }).catch(() => {}), 600);
 }
 const wfind = key => Math.max(0, sheets.findIndex(x => x.key === key));
 const wturn = d => { if (sheets.length) wgo(wper() === 2 ? (wspread(wpage) + d) * 2 - 1 : wpage + d); };
 async function openWorld() {
-  world = null; sheets = [];
+  world = null; sheets = []; closeWedit();
   if (!wb.open) wb.showModal();
   drawWorld();
   try { world = (await api('worldbook', {})).result; } catch { world = { state: 'waiting' }; }
@@ -1538,16 +1558,51 @@ wb.addEventListener('click', e => {
   if (e.target === wb) return wb.close();
   const go = e.target.closest('[data-go]');
   if (go) return wgo(wfind(go.dataset.go));
+  const ed = e.target.closest('[data-edit]');
+  if (ed) return openWedit(ed.dataset.edit);
+  if (e.target.closest('.wedit')) return;
   if (e.target.closest('.edge.prev')) wturn(-1);
   else if (e.target.closest('.edge.next')) wturn(1);
 });
 wb.addEventListener('keydown', e => {
+  if (e.target.closest('.wedit')) { if (e.key === 'Escape') { e.preventDefault(); closeWedit(); } return; }
   if (e.key === 'ArrowLeft') { e.preventDefault(); wturn(-1); }
   else if (e.key === 'ArrowRight') { e.preventDefault(); wturn(1); }
 });
 // 手指滑：横着滑过 60 px 算翻页；鼠标拖不算，免得选字时翻走。
 let wx = null;
-wb.addEventListener('pointerdown', e => { wx = e.pointerType === 'mouse' ? null : [e.clientX, e.clientY]; });
+wb.addEventListener('pointerdown', e => { wx = e.pointerType === 'mouse' || e.target.closest('.wedit') ? null : [e.clientX, e.clientY]; });
+// Qi 改一条（12/05）：书上盖一张纸，名字、两个框。只送改了的字段，连同打开时看到的字，Notion 里这期间被改过就不写。
+const wed = () => wb.querySelector('.wedit');
+function closeWedit() { wed().hidden = true; wed().dataset.key = ''; }
+function openWedit(key) {
+  const p = world?.pages.find(x => x.key === key);
+  if (!p) return;
+  const f = wed();
+  f.dataset.key = key;
+  f.querySelector('.wtitle').textContent = `${p.no ? `${p.no} ` : ''}${p.name}`;
+  f.desc.value = p.desc ?? ''; f.what.value = p.what ?? '';
+  f.querySelector('.wmsg').textContent = '';
+  f.hidden = false;
+  f.what.focus();
+}
+wb.querySelector('.wedit').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = e.currentTarget, key = f.dataset.key, p = world.pages.find(x => x.key === key), msg = f.querySelector('.wmsg'), btn = f.querySelector('.wsave');
+  const todo = ['desc', 'what'].filter(k => f[k].value.replace(/\s+$/, '') !== (p[k] ?? ''));
+  if (!todo.length) return closeWedit();
+  btn.disabled = true; msg.textContent = '写回 Notion……';
+  try {
+    for (const field of todo) {
+      const x = (await api('worldbook/edit', { id: p.id, field, text: f[field].value, was: p[field] ?? '' })).result;
+      for (const q of world.pages) if (q.id === p.id) Object.assign(q, { desc: x.desc, what: x.what, quote: x.quote, edited: x.edited });
+    }
+    closeWedit();
+    paginate(); wgo(wfind(key));
+  } catch (err) { msg.textContent = err.message; }
+  btn.disabled = false;
+});
+wb.querySelector('.wedit .wcancel').onclick = closeWedit;
 wb.addEventListener('pointerup', e => {
   if (!wx) return;
   const dx = e.clientX - wx[0], dy = e.clientY - wx[1];

@@ -120,8 +120,8 @@ function cards() {
   // 日历：今天谁签了到。
   const signed = st.stamps?.[today()] ?? [];
   if (signed.length) add({ id: `cal:${today()}:${signed.length}`, src: 'cal', title: '今天签到', body: `${signed.join('、')}${signed.some(mine) ? '' : ' · 你今天还没签'}`, t: startOfDay, label: '今天' });
-  // 世界书：今天那一条（只有 Qi）。
-  if (qi && wx?.excerpt) {
+  // 世界书：今天那一条（Qi 12/05：客人也看得到）。
+  if (wx?.excerpt) {
     const [name, ...rest] = wx.excerpt.split('\n');
     add({ id: `wb:${today()}:${name}`, src: 'wb', title: name, body: rest.join('\n').trim(), t: startOfDay, label: '今天' });
   }
