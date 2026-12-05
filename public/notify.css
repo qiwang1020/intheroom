@@ -84,6 +84,17 @@ body.nc-on #nc-strip { opacity: 0; pointer-events: none; }
   background: rgba(255, 255, 255, .16); border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 6px 22px rgba(0, 0, 0, .18);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); touch-action: pan-y; transition: transform .25s, background .2s; outline-offset: 2px; }
 .nc-card-wrap.dragging .nc-card { transition: none; }
+.nc-card { user-select: none; -webkit-user-select: none; }
+/* 划开时卡片底下露出来的字：往右「打开」，往左「清除」，划够了变亮。 */
+.nc-under { position: absolute; z-index: 1; inset: 0; display: none; align-items: center; justify-content: space-between; padding: 0 22px; border-radius: 22px;
+  font-size: 15px; color: rgba(255, 255, 255, .75); pointer-events: none; }
+.nc-card-wrap.g1 .nc-under { bottom: 9px; } .nc-card-wrap.g2 .nc-under { bottom: 17px; }
+.nc-card-wrap.dragging .nc-under { display: flex; }
+.nc-card-wrap.dragging .nc-ghost { opacity: 0; }
+.nc-card-wrap[data-dir=go] .nc-under { background: rgba(79, 127, 74, .45); } .nc-card-wrap[data-dir=go] .del { visibility: hidden; }
+.nc-card-wrap[data-dir=del] .nc-under { background: rgba(180, 73, 59, .45); } .nc-card-wrap[data-dir=del] .go { visibility: hidden; }
+.nc-card-wrap.far[data-dir=go] .nc-under { background: rgba(79, 127, 74, .85); color: #fff; }
+.nc-card-wrap.far[data-dir=del] .nc-under { background: rgba(180, 73, 59, .85); color: #fff; }
 .nc-card:hover { background: rgba(255, 255, 255, .22); }
 .nc-ghost { position: absolute; z-index: 1; left: 12px; right: 12px; bottom: 0; height: 26px; border-radius: 0 0 18px 18px;
   background: rgba(255, 255, 255, .13); border: 1px solid rgba(255, 255, 255, .14); border-top: 0; clip-path: inset(17px -2px -2px -2px); }

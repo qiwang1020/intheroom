@@ -2,7 +2,7 @@
 // 顶上一直有一条细细的表盘条：两只小表和温度。点一下，或者往下拖，展开成整个通知中心；不用屏幕顶边下拉，那会撞上手机自己的手势。
 // 展开以后：最上面两只表盘，各配一份天气。左边米兰，定死；右边是中国的一个城市，Qi 设的大家都看得到，客人可以换成自己的，只换他自己这台设备上的。
 // 下面是一张张通知：抽屉的便签、唱片机、跳棋、门铃、软木板、日历签到、世界书的一条。同一种的叠在一起，点开再展开；
-// 点一张走到那件东西跟前；往左划或者点 × 叉掉（叉掉只在这台设备上）。往上划、点底下的横条、按 Esc 收起来。
+// 点一张或往右划，走到那件东西跟前；往左划或者点 × 叉掉（叉掉只在这台设备上）。电脑上用鼠标拖也一样（Qi 12/05）。往上划、点底下的横条、按 Esc 收起来。
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -10,6 +10,8 @@ const store = {
 };
 const DAY = 864e5;
 
+const SWIPE = 80; // 划过这么远才算：往左清除，往右走过去
+let swiping = false, redraw = false; // 正在划的时候不重画列表，划完再画
 let ctx, wx = null, wxAt = 0, open = false, expanded = new Set(), clearArmed = false, picking = false;
 let gone = new Set(store.get('house-nc-gone', []));
 let seen = new Set(store.get('house-nc-seen', []));
@@ -174,11 +176,12 @@ function card(c, n = 1, ghosts = 0) {
       <div class="nc-text"><p class="nc-top"><b>${esc(c.title)}</b><span class="nc-when">${esc(ago(c))}</span></p>
       ${c.body ? `<p class="nc-body">${esc(c.body)}</p>` : ''}${n > 1 ? `<p class="nc-more">还有 ${n - 1} 条</p>` : ''}</div>
       <button type="button" class="nc-x" aria-label="叉掉" title="叉掉">×</button>
-    </article>${Array.from({ length: ghosts }, (_, i) => `<div class="nc-ghost n${i + 1}"></div>`).join('')}</div>`;
+    </article><div class="nc-under" aria-hidden="true"><span class="go">打开</span><span class="del">清除</span></div>${Array.from({ length: ghosts }, (_, i) => `<div class="nc-ghost n${i + 1}"></div>`).join('')}</div>`;
 }
 function drawList() {
   const el = $('#nc-list');
   if (!el) return;
+  if (swiping) { redraw = true; return; }
   const gs = groups(cards());
   el.innerHTML = gs.length ? gs.map(g => {
     const src = g[0].src;
@@ -288,7 +291,7 @@ function wireStrip(el) {
   el.addEventListener('click', () => { if (dragged) { dragged = false; return; } setOpen(!open); });
 }
 
-// 一张卡：往左划叉掉；点一下叠着的展开、单张的走过去。
+// 一张卡：往左划叉掉，往右划走过去；点一下叠着的展开、单张的走过去。
 function wireList(list) {
   let drag = null;
   list.addEventListener('pointerdown', e => {
@@ -303,29 +306,42 @@ function wireList(list) {
       if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
       if (Math.abs(dx) < 10) return;
       drag.on = true;
+      swiping = true;
       try { drag.w.setPointerCapture(e.pointerId); } catch {}
       drag.w.classList.add('dragging');
     }
-    drag.dx = Math.min(30, dx);
-    drag.w.querySelector('.nc-card').style.transform = `translateX(${drag.dx}px)`;
-    drag.w.style.opacity = String(Math.max(0.3, 1 + Math.min(0, drag.dx) / 300));
+    drag.dx = dx;
+    drag.w.querySelector('.nc-card').style.transform = `translateX(${dx}px)`;
+    drag.w.dataset.dir = dx < 0 ? 'del' : 'go';
+    drag.w.classList.toggle('far', Math.abs(dx) > SWIPE);
   });
   const end = () => {
     if (!drag) return;
     const d = drag;
     drag = null;
     if (!d.on) return;
+    swiping = false;
+    if (redraw) { redraw = false; setTimeout(drawList, 260); }
     d.w.classList.remove('dragging');
     d.w.dataset.swiped = '1';
     setTimeout(() => delete d.w.dataset.swiped, 50);
-    if (d.dx < -90) out(d.w);
-    else { d.w.querySelector('.nc-card').style.transform = ''; d.w.style.opacity = ''; }
+    d.w.classList.remove('far');
+    if (d.dx < -SWIPE) out(d.w);
+    else if (d.dx > SWIPE) { d.w.querySelector('.nc-card').style.transform = ''; openCard(d.w); }
+    else d.w.querySelector('.nc-card').style.transform = '';
   };
   list.addEventListener('pointerup', end);
   list.addEventListener('pointercancel', end);
   const idsOf = w => {
     const g = w.closest('.nc-group');
     return g.classList.contains('open') ? [w.dataset.id] : groups(cards()).find(x => x[0].src === g.dataset.src).map(c => c.id);
+  };
+  // 走过去：叠着的走到最上面那张。
+  const openCard = w => {
+    const c = cards().find(x => x.id === w.dataset.id);
+    if (!c) return;
+    setOpen(false);
+    ctx.jump(c.src, c);
   };
   const out = w => {
     const ids = idsOf(w);
@@ -339,10 +355,7 @@ function wireList(list) {
     if (!w || w.dataset.swiped) return;
     if (e.target.closest('.nc-x')) { out(w); return; }
     if (!g.classList.contains('open') && w.querySelector('.nc-badge')) { expanded.add(g.dataset.src); drawList(); return; }
-    const c = cards().find(x => x.id === w.dataset.id);
-    if (!c) return;
-    setOpen(false);
-    ctx.jump(c.src, c);
+    openCard(w);
   });
   list.addEventListener('keydown', e => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.nc-card')) { e.preventDefault(); e.target.click(); }
