@@ -72,17 +72,18 @@ function ago(c) {
 // ---------- 表盘 ----------
 function face(zone, size, ticks = true) {
   const { hour: h, minute: m, second: s } = partsIn(zone);
-  const night = h < 6 || h >= 18;
-  const hand = (deg, len, w, cls = '') => `<line class="${cls}" x1="0" y1="${len * 0.16}" x2="0" y2="${-len}" stroke-width="${w}" stroke-linecap="round" transform="rotate(${deg})"/>`;
+  // 颜色写在 style 里（不靠样式表），浏览器的强制深色反转不了。
+  const INK = '#f4f1ea', DIM = 'rgba(244,241,234,.45)', SEC = '#f0a050';
+  const hand = (deg, len, w, c = INK) => `<line x1="0" y1="${len * 0.16}" x2="0" y2="${-len}" style="stroke:${c};stroke-width:${w};stroke-linecap:round" transform="rotate(${deg})"/>`;
   const marks = ticks ? Array.from({ length: 60 }, (_, i) => {
     const big = i % 5 === 0;
-    return `<line x1="0" y1="${big ? -40 : -42}" x2="0" y2="-45" stroke-width="${big ? 1.8 : 0.6}" transform="rotate(${i * 6})" class="${big ? 'big' : 'small'}"/>`;
-  }).join('') + [12, 3, 6, 9].map((n, i) => { const a = (i * Math.PI) / 2, r = 32; return `<text x="${Math.sin(a) * r}" y="${-Math.cos(a) * r + 4.5}" text-anchor="middle">${n}</text>`; }).join('')
-    : [0, 90, 180, 270].map(d => `<line x1="0" y1="-36" x2="0" y2="-44" stroke-width="5" transform="rotate(${d})" class="big"/>`).join('');
-  return `<svg class="nc-face${night ? ' night' : ''}"${size ? ` width="${size}" height="${size}"` : ''} viewBox="-50 -50 100 100" aria-hidden="true">
-    <circle r="48" class="dial"/>${marks}
-    ${hand((h % 12) * 30 + m / 2, 24, ticks ? 3.6 : 8)}${hand(m * 6 + s / 10, 36, ticks ? 2.4 : 6)}${ticks ? hand(s * 6, 39, 1, 'sec') : ''}
-    <circle r="${ticks ? 2.6 : 6}" class="pin"/>${ticks ? '<circle r="1.1" class="pin2"/>' : ''}</svg>`;
+    return `<line x1="0" y1="${big ? -40 : -42}" x2="0" y2="-45" style="stroke:${big ? INK : DIM};stroke-width:${big ? 1.8 : 0.6}" transform="rotate(${i * 6})"/>`;
+  }).join('') + [12, 3, 6, 9].map((n, i) => { const a = (i * Math.PI) / 2, r = 32; return `<text x="${Math.sin(a) * r}" y="${-Math.cos(a) * r + 4.5}" text-anchor="middle" style="fill:${INK};font:400 11px Helvetica, Arial, sans-serif">${n}</text>`; }).join('')
+    : [0, 90, 180, 270].map(d => `<line x1="0" y1="-36" x2="0" y2="-44" style="stroke:${INK};stroke-width:5" transform="rotate(${d})"/>`).join('');
+  return `<svg class="nc-face"${size ? ` width="${size}" height="${size}"` : ''} viewBox="-50 -50 100 100" aria-hidden="true">
+    <circle r="48" style="fill:#1e2026;stroke:rgba(255,255,255,${ticks ? '.28' : '.85'});stroke-width:${ticks ? 1 : 5}"/>${marks}
+    ${hand((h % 12) * 30 + m / 2, 24, ticks ? 3.6 : 8)}${hand(m * 6 + s / 10, 36, ticks ? 2.4 : 6)}${ticks ? hand(s * 6, 39, 1, SEC) : ''}
+    <circle r="${ticks ? 2.6 : 6}" style="fill:${INK}"/>${ticks ? `<circle r="1.1" style="fill:${SEC}"/>` : ''}</svg>`;
 }
 
 // ---------- 通知 ----------
@@ -147,6 +148,7 @@ function drawClocks() {
   const col = (p, change) => `<div class="nc-clock">${face(p.tz, 0)}
     <p class="nc-city">${change ? `<button type="button" id="nc-change" title="${qi ? '换成你最近想看着的地方，Pagu 也看得到' : '换成你想看的城市，只换你自己看到的'}">${esc(p.name)}<span aria-hidden="true"> ▾</span></button>` : esc(p.name)}
     <span class="muted">${hm(Date.now(), p.tz)}</span></p>
+    ${change && p.admin && p.admin !== p.name ? `<p class="nc-w muted small" style="margin:-4px 0 4px">${esc([p.admin, p.country].filter(Boolean).join('，'))}</p>` : ''}
     ${weatherLines(p, p.weather)}
     ${change && !qi && !mineCity && wx?.other?.qiCity ? '<p class="nc-w muted small">Qi 在看的地方</p>' : ''}</div>`;
   el.innerHTML = col(a, false) + col(b, true);
