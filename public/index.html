@@ -234,7 +234,7 @@
   #stereo-keys [data-key=play]:hover { transform: scale(1.04); }
   #stereo-keys button:disabled { opacity: .3; cursor: default; }
   #stereo-keys .ic-pause { display: none; } #stereo-keys .playing .ic-pause { display: block; } #stereo-keys .playing .ic-play { display: none; }
-  .st-tabs { display: none; }
+  .st-tabs, .side-tabs, .bk-tabs, #take-quote { display: none; }
   .st-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .st-list-h { flex: none; display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px !important; }
   .st-list-h b { font-weight: 600; font-size: 1.1em; }
@@ -317,9 +317,9 @@
     .st-title { font-size: 1.1em; }
     #stereo-keys { gap: 40px; margin: 2px 0 12px; }
     #stereo-keys [data-key=play] { width: 50px; height: 50px; }
-    .st-tabs { display: flex; flex: none; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 9px; background: rgba(255, 255, 255, .08); }
-    .st-tabs button { flex: 1; border: 0; background: none; padding: 5px 0; border-radius: 7px; font-size: .9em; color: var(--muted); cursor: pointer; }
-    .st-tabs button[aria-selected=true] { background: rgba(255, 255, 255, .16); color: var(--fg); }
+    .st-tabs, .side-tabs { display: flex; flex: none; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 9px; background: rgba(255, 255, 255, .08); }
+    .st-tabs button, .side-tabs button { flex: 1; border: 0; background: none; padding: 5px 0; border-radius: 7px; font-size: .9em; color: var(--muted); cursor: pointer; }
+    .st-tabs button[aria-selected=true], .side-tabs button[aria-selected=true] { background: rgba(255, 255, 255, .16); color: var(--fg); }
     #stereo[data-tab=chat] #st-queue, #stereo:not([data-tab=chat]) #st-chat { display: none; }
     #stereo[data-tab=chat] #st-chat { display: flex; }
     #st-chat { flex-direction: column; }
@@ -559,7 +559,24 @@
     #stereo-keys { gap: 28px; margin: 0 0 8px; }
     #stereo-keys svg { width: 18px; height: 18px; }
     #stereo-keys [data-key=play] { width: 36px; height: 36px; }
-    .st-tabs { padding: 2px; margin-bottom: 8px; border-radius: 6px; } .st-tabs button { padding: 3px 0; border-radius: 5px; font-size: 1em; }
+    .st-tabs, .side-tabs { padding: 2px; margin-bottom: 8px; border-radius: 6px; } .st-tabs button, .side-tabs button { padding: 3px 0; border-radius: 5px; font-size: 1em; }
+    /* 手机上的书（Qi 12/05 点头的方案）：书桌近景的聊天条多一页「书架」；书打开后全屏，顶上「原文 | 笔记」两页，× 在右上角。 */
+    aside [data-side=shelf] { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    #sheet[data-k=book][open] { position: fixed; inset: 0; width: 100%; max-width: none; height: var(--vvh, 100svh); max-height: none; margin: 0; padding: 0; border-radius: 0;
+      display: flex; flex-direction: column; overflow: hidden; background: rgba(250, 247, 241, .94); }
+    .bk-tabs { display: flex; flex: none; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 10px 8px 14px; }
+    .bk-tabs .tabs { flex: 1; display: flex; gap: 3px; padding: 2px; border-radius: 6px; background: rgba(0, 0, 0, .07); }
+    .bk-tabs .tabs button { flex: 1; border: 0; background: none; padding: 3px 0; border-radius: 5px; font-size: 1em; color: var(--muted); cursor: pointer; }
+    .bk-tabs .tabs button[aria-selected=true] { background: rgba(255, 255, 255, .9); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+    .bk-tabs .close { color: var(--ink); }
+    #sheet[data-k=book] #book-left, #sheet[data-k=book] #book-right { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 14px max(12px, env(safe-area-inset-bottom)); }
+    #sheet[data-k=book][data-pane=right] #book-left, #sheet[data-k=book]:not([data-pane=right]) #book-right { display: none; }
+    #sheet[data-k=book] #book-left .bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    #sheet[data-k=book] #book-left .bar .name { flex: 1 1 100%; }
+    #sheet[data-k=book] #reader { flex: 1; height: auto; min-height: 0; margin: 8px 0 0; }
+    #sheet[data-k=book] #book-right > h2 { display: none; }
+    #sheet[data-k=book] #book-notes { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 10px; }
+    #take-quote:not([hidden]) { display: inline-grid; margin-left: auto; }
     #songs li { gap: 9px; padding: 4px 0; } #songs .art { width: 32px; height: 32px; border-radius: 3px; }
     #st-chat textarea { font-size: 13px; }
     #st-mini { width: 100px; padding: 8px; border-radius: 13px; font-size: 10px; top: calc(max(12px, env(safe-area-inset-top)) + 26px); right: 10px; }
@@ -601,6 +618,7 @@
 <aside hidden>
   <button id="pull" type="button"><span id="pull-text"></span><span id="pull-last"></span><svg class="chev" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l4-4 4 4"/></svg></button>
   <h1 id="title"></h1>
+  <div class="side-tabs" role="tablist" hidden><button type="button" role="tab" data-st="chat" aria-selected="true">聊天</button><button type="button" role="tab" data-st="shelf" aria-selected="false">书架</button></div>
 
   <section data-side="chat" id="chat">
     <div id="chat-list" role="log" aria-live="polite" tabindex="0" aria-label="聊天"></div>
@@ -1185,12 +1203,18 @@ function sideKey() {
   return view === 'desk' && wide.matches ? 'desk' : 'chat';
 }
 
+let sideTab = 'chat';
+document.querySelector('.side-tabs').addEventListener('click', e => { const t = e.target.closest('[data-st]')?.dataset.st; if (t) { sideTab = t; drawSide(); } });
 function drawSide() {
   const st = state, k = sideKey();
   if (k && $('#chat').hidden) stick = true;
   document.body.classList.toggle('side-off', !k);
   $('aside').inert = !k;
-  if (k) for (const s of document.querySelectorAll('[data-side]')) s.hidden = !(s.dataset.side === 'chat' || k === 'desk');
+  // 手机上书桌近景：聊天条里两页，聊天和书架（Qi 12/05）。
+  const tabs = k === 'chat' && view === 'desk' && !wide.matches;
+  $('.side-tabs').hidden = !tabs;
+  for (const b of document.querySelectorAll('.side-tabs [data-st]')) b.setAttribute('aria-selected', b.dataset.st === (tabs ? sideTab : 'chat'));
+  if (k) for (const s of document.querySelectorAll('[data-side]')) s.hidden = tabs ? s.dataset.side !== sideTab : !(s.dataset.side === 'chat' || k === 'desk');
   if (!k) $('aside').classList.remove('open');
   document.body.classList.toggle('sheet-up', $('aside').classList.contains('open'));
   // 收起来的过程里标题和版式不变，免得滑出去的时候跳一下。
@@ -1674,8 +1698,18 @@ async function loadNotes() {
 // 一本书的弹窗（Qi 11/24）：左边是原文，右边是笔记和写笔记的地方。关上以后没写完的字先留着。
 let reader = null;
 const drafts = new Map();
+// 手机上书的两页：left 原文，right 笔记。
+let bkPane = 'left';
+function bookPane(t) {
+  bkPane = t;
+  const el = $('#sheet');
+  el.dataset.pane = t;
+  el.querySelectorAll('[data-bt]').forEach(b => b.setAttribute('aria-selected', b.dataset.bt === t));
+}
+const phoneBook = () => !wide.matches && sheet === 'book';
 async function openBook(id) {
   if (nameless(() => openBook(id))) return;
+  if (bookId !== id) bkPane = 'left';
   bookId = id;
   bookNotes = null;
   openSheet('book');
@@ -1704,7 +1738,9 @@ const pageIn = aside => Number(aside.match(new RegExp(`第\\s*(\\d{1,4})\\s*${un
 async function findQuote(el) {
   // 在选字，不是在点。
   if (!reader || !getSelection().isCollapsed) return;
-  const r = reader;
+  const r = reader, back = phoneBook() && bkPane === 'right';
+  // 手机上原文和笔记不同时在，先翻到原文那页再找（Qi 12/05）。
+  if (back) { bookPane('left'); await new Promise(requestAnimationFrame); }
   $('#book-notes').querySelectorAll('[data-find]').forEach(q => { q.classList.toggle('on', q === el); q.querySelector('.where')?.remove(); });
   const quote = el.textContent, page = Number(el.dataset.page) || 0, say = document.createElement('span');
   say.className = 'where muted';
@@ -1722,6 +1758,7 @@ async function findQuote(el) {
     return;
   }
   el.classList.remove('on');
+  if (back) bookPane('right');
   say.textContent = got === 'scan' ? '这本是扫描的，没有字可以找。' : '书里没有找到这一句。';
   el.append(say);
 }
@@ -1739,6 +1776,31 @@ function startNoteForm() {
   $('#reader').oncopy = () => {
     const sel = getSelection();
     copied = { text: tidy(sel.toString()), page: reader?.pageOf(sel.rangeCount ? sel.getRangeAt(0).startContainer : null) };
+  };
+  // 手机上没法边看边抄：在原文里选中一段，点「带进笔记」，填进引文、记下页数，翻到笔记页（Qi 12/05）。
+  const take = $('#take-quote');
+  let picked = null, drop = 0;
+  document.onselectionchange = () => {
+    if (!take.isConnected) { document.onselectionchange = null; return; }
+    const sel = getSelection();
+    if (sel.rangeCount && !sel.isCollapsed && $('#reader').contains(sel.anchorNode) && sel.toString().trim()) {
+      clearTimeout(drop);
+      picked = { text: sel.toString().trim(), page: reader?.pageOf(sel.getRangeAt(0).startContainer) };
+      take.hidden = false;
+    } else drop = setTimeout(() => { picked = null; take.hidden = true; }, 600);
+  };
+  take.onclick = () => {
+    if (!picked) return;
+    f.quote.value = picked.text;
+    f.page.value = picked.page || reader?.page() || '';
+    had = true;
+    $('#note-page').hidden = false;
+    keep();
+    getSelection().removeAllRanges();
+    picked = null;
+    take.hidden = true;
+    bookPane('right');
+    f.text.focus();
   };
   f.oninput = e => {
     if (e.target === f.quote) {
@@ -1980,8 +2042,9 @@ function drawBook() {
   const b = state.shelf.find(x => x.id === bookId);
   if (!b) return `${head('书架')}<p class="muted">这本书不在书架上了。</p>`;
   const d = drafts.get(bookId) ?? { quote: '', page: '', text: '' };
-  return `<div id="book-left">
-      <div class="bar"><span class="name" id="book-name"></span>
+  return `<div class="bk-tabs"><div class="tabs" role="tablist"><button type="button" role="tab" data-bt="left">原文</button><button type="button" role="tab" data-bt="right">笔记</button></div><button class="close" aria-label="合上">×</button></div>
+    <div id="book-left">
+      <div class="bar"><span class="name" id="book-name"></span><button type="button" class="btn" id="take-quote" hidden>带进笔记</button>
         <button type="button" class="btn" id="zoom-out" aria-label="缩小">−</button><button type="button" class="btn" id="zoom-in" aria-label="放大">+</button>
         <span class="muted"><input id="page-no" class="page-no" type="number" min="1" aria-label="第几${unit()}"> <span id="page-all"></span></span></div>
       <div id="reader" tabindex="0" autofocus aria-label="原文"><p class="muted">在翻开……</p></div>
@@ -2050,7 +2113,9 @@ function drawSheet() {
     : sheet === 'book' ? drawBook()
     : sheet === 'checkers' ? drawCheckers()
     : drawPenpals();
-  el.querySelector('.close').onclick = () => el.close();
+  el.querySelectorAll('.close').forEach(c => c.onclick = () => el.close());
+  if (sheet === 'book') { bookPane(bkPane); el.querySelector('.bk-tabs').onclick = e => { const t = e.target.closest('[data-bt]')?.dataset.bt; if (t) bookPane(t); }; }
+  else delete el.dataset.pane;
   if (sheet === 'checkers') startCheckers(el);
   if (sheet === 'wall') startWall(el);
   el.querySelector('.pp-list')?.addEventListener('click', e => { const b = e.target.closest('[data-pp]'); if (!b) return; const k = Number(b.dataset.pp); penOpen = penOpen === k ? null : k; drawSheet(); el.querySelector(`[data-pp="${k}"]`)?.focus(); });

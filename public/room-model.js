@@ -133,6 +133,8 @@ export async function loadRoom(url, layoutUrl) {
     });
   }
 
+  // 草皮底下那块冰山似的岩体（Qi 12/05 不要了）：代码里藏起来，模型以后删掉了这里也不出错。换成空间弯曲的网格（spaceGrid）。
+  for (const [name, obj] of Object.entries(parts)) if (name.startsWith('SITE_')) obj.traverse(m => { if (m.isMesh && m.material.name === 'MAT_COLOR_H02_Aqua_Frost') m.visible = false; });
   const glow = { bulb: new Set(), glass: new Set(), pagu: [], screen: [] };
   // 板边的宝丽来（Qi 12/01）：是还没显影的相纸，不发光（模型里用的是发光的屏幕材质）。
   parts.Cork_Message_Board?.traverse(p => p.name.startsWith('Polaroid') && p.traverse(m => {
@@ -503,6 +505,41 @@ export function boardShot(room, renderer, px = 1100) {
 
 export function show(room, names) {
   for (const [name, obj] of Object.entries(room.parts)) obj.visible = names.has(name);
+  // 外景（有屋顶的时候）房子底下铺空间弯曲的网格，电脑手机一样（Qi 12/05）。
+  const site = [...names].find(n => n.startsWith('SITE_') && room.parts[n]), outside = [...names].some(n => /_ROOF$/.test(n));
+  for (const g of Object.values(room.grids ??= {})) g.visible = false;
+  if (site && outside) spaceGrid(room, site).visible = true;
+}
+
+// 空间弯曲（Qi 12/05，照猫那张图）：一张白色网格平铺到远处，房子把它压出一个凹坑，草皮坐在坑底。越远越淡，融进星空。
+function spaceGrid(room, site) {
+  if (room.grids[site]) return room.grids[site];
+  room.root.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  room.parts[site].traverse(m => { if (m.isMesh && m.visible) box.expandByObject(m); });
+  const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const half = Math.max(size.x, size.z) / 2, top = box.max.y;
+  const step = half / 2, reach = half * 11, R = half * 1.3;
+  const far = top + half * 0.9, deep = top - half * 0.6;
+  const y = (x, z) => far - (far - deep) * Math.exp(-((x * x + z * z) / (R * R)));
+  const fade = (x, z) => Math.max(0, 1 - Math.hypot(x, z) / reach) ** 2.2;
+  const pos = [], col = [], n = Math.round(reach / step), fine = step / 8;
+  const put = (x, z) => { pos.push(c.x + x, y(x, z), c.z + z); const f = fade(x, z); col.push(f, f, f); };
+  for (let i = -n; i <= n; i++) {
+    const a = i * step;
+    for (let b = -reach; b < reach; b += fine) {
+      put(a, b); put(a, b + fine);
+      put(b, a); put(b + fine, a);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false, fog: false }));
+  grid.name = 'SPACE_GRID';
+  grid.renderOrder = -1;
+  room.extras.add(grid);
+  return room.grids[site] = grid;
 }
 
 export function setFade(obj, f) {
