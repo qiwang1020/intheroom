@@ -1708,7 +1708,7 @@ function startCheckers(el) {
   const act = async (path, body = {}) => {
     try { await api(`checkers/${path}`, { name: myName, ...body }); ckSel = null; await refresh(); } catch (x) { err(x.message); }
   };
-  el.querySelector('.ck').onclick = e => {
+  el.querySelector('.ck-wrap').onclick = e => { // 按钮在棋盘下面的信息区里（12/05 改版），整块都接点击。
     const b = e.target.closest('[data-ck]'), m = e.target.closest('.mine'), to = e.target.closest('[data-to]');
     if (b) {
       if (b.dataset.ck === 'sit' && nameless(() => openSheet('checkers'))) return;
