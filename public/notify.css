@@ -14,7 +14,6 @@ body.nc-on #nc-strip { opacity: 0; pointer-events: none; }
 
 /* 表盘（Qi 12/05 线上看：浅底白针看不清）：一律深灰底、白针、Pagu 橙的秒针。
    颜色写死在 SVG 的 style 里，手机浏览器的「强制深色」也不会去反转它；:root 声明本页就是深色。 */
-:root { color-scheme: dark; }
 
 
 #nc { position: fixed; inset: 0; z-index: 6; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
