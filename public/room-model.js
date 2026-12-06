@@ -566,34 +566,43 @@ export function show(room, names) {
   room.roofOn = [...names].some(n => /_ROOF$/.test(n));
   syncOutside(room);
 }
-// 网页换视图时告诉这里是不是近景：近景里窗外有景色，外景（整间外面）有网格，broken 两样都不动（Qi 12/06）。
+// 网页换视图时告诉这里是不是近景：近景里窗外有景色；外景和 broken 都有网格（Qi 12/06），窗户照旧。
 export function setZoomed(room, z) {
   room.zoomed = !!z;
   syncOutside(room);
 }
 function syncOutside(room) {
   for (const g of Object.values(room.grids ??= {})) g.visible = false;
-  if (room.site && room.roofOn && !room.zoomed) spaceGrid(room, room.site).visible = true;
+  if (room.site && !room.zoomed) spaceGrid(room, room.site).visible = true;
   syncWindows(room);
 }
 
-// 空间弯曲（Qi 12/05，照猫那张图）：一张白色网格平铺到远处，房子把它压出一个凹坑，草皮坐在坑底。越远越淡，融进星空。
+// 空间弯曲（Qi 12/05，照猫那张图；12/06 第二版）：草皮那一方块就是网格的坑底，网格平平地穿过草皮（线在草皮上淡淡透出来，
+// 像草皮是从网格上长出来的），出了草皮再往上弯；坑比第一版大。线细一点、淡一点，房子周围一圈以外就渐隐掉。
 function spaceGrid(room, site) {
   if (room.grids[site]) return room.grids[site];
   room.root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   room.parts[site].traverse(m => { if (m.isMesh && m.visible) box.expandByObject(m); });
   const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-  const half = Math.max(size.x, size.z) / 2, top = box.max.y;
-  const step = half / 2, reach = half * 11, R = half * 1.3;
-  const far = top + half * 0.9, deep = top - half * 0.6;
-  const y = (x, z) => far - (far - deep) * Math.exp(-((x * x + z * z) / (R * R)));
-  const fade = (x, z) => Math.max(0, 1 - Math.hypot(x, z) / reach) ** 2.2;
-  const pos = [], col = [], n = Math.round(reach / step), fine = step / 8;
+  const hx = size.x / 2, hz = size.z / 2, half = Math.max(hx, hz), top = box.max.y + half * 0.004;
+  const step = half / 3, reach = half * 3.4, R = half * 1.9, rise = half * 1.1;
+  const dsq = (x, z) => {   // 离草皮方块边的距离（方块里是 0，角上圆一点）
+    const ax = Math.max(0, Math.abs(x) - hx), az = Math.max(0, Math.abs(z) - hz);
+    return ax * ax + az * az;
+  };
+  const y = (x, z) => top + rise * (1 - Math.exp(-dsq(x, z) / (R * R)));
+  const inner = half * 1.5, outer = half * 3;
+  const fade = (x, z) => {
+    const r = Math.hypot(x, z), t = Math.min(1, Math.max(0, (r - inner) / (outer - inner)));
+    const f = 1 - t * t * (3 - 2 * t);
+    return dsq(x, z) === 0 ? f * 0.6 : f;   // 草皮上的线更淡
+  };
+  const pos = [], col = [], n = Math.round(reach / step), fine = step / 6;
   const put = (x, z) => { pos.push(c.x + x, y(x, z), c.z + z); const f = fade(x, z); col.push(f, f, f); };
   for (let i = -n; i <= n; i++) {
     const a = i * step;
-    for (let b = -reach; b < reach; b += fine) {
+    for (let b = -reach; b < reach - 1e-6; b += fine) {
       put(a, b); put(a, b + fine);
       put(b, a); put(b + fine, a);
     }
@@ -601,9 +610,9 @@ function spaceGrid(room, site) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false, fog: false }));
+  const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32, depthWrite: false, toneMapped: false, fog: false }));
   grid.name = 'SPACE_GRID';
-  grid.renderOrder = -1;
+  grid.renderOrder = 2;   // 画在草皮之后，才能透在草皮上；墙照样挡住它
   room.extras.add(grid);
   return room.grids[site] = grid;
 }
