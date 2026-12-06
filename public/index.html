@@ -698,7 +698,7 @@ import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { openReader, openText } from './reader.js';
 import { startNotify, notifyRefresh } from './notify.js';
-import { loadRoom, visibleParts, dress, show, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, subjectCenter, FRAME, pinNotes, wallLayout, boardShot, pick, areaOf, builtCells, isRoof, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
+import { loadRoom, visibleParts, dress, show, setZoomed, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, subjectCenter, FRAME, pinNotes, wallLayout, boardShot, pick, areaOf, builtCells, isRoof, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1031,6 +1031,7 @@ function label(el, text) {
   el.innerHTML = `<span class="t">${text}</span>` + (ICONS[text] ? `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[text]}</svg>` : '');
 }
 function drawStage() {
+  if (room) setZoomed(room, isZoom(view));
   $('#main').hidden = false;
   label($('#main'), view === 'intero' ? '进屋' : view === 'broken' ? '出门' : '返回');
   const ring = RING.includes(view);

@@ -202,7 +202,63 @@ export async function loadRoom(url, layoutUrl) {
   // 门：书房北墙里那扇（DOOR_D0…）。只有它能进屋。
   let door = null;
   parts[walls.C_O_WALL_N_DR?.full]?.traverse(o => { if (!door && o.name.startsWith('DOOR_D0')) door = o; });
-  return { root, assembly, parts, glow, spot, screen, cameras, layout, cells, ambient, walls, door, extras: new THREE.Group() };
+  // 关灯时窗外的景色（Qi 12/06）：银河加一颗地球。每块窗玻璃后面贴一层，按视线方向取图，像远处真的有那片天。
+  root.updateMatrixWorld(true);
+  const house = new THREE.Box3().setFromObject(root).getCenter(new THREE.Vector3());
+  const winViews = [...glow.glass].map(m => windowView(m, house));
+  return { root, assembly, parts, glow, spot, screen, cameras, layout, cells, ambient, walls, door, winViews, extras: new THREE.Group() };
+}
+
+// 窗外的景色（Qi 12/06 给的两张参考图，Bottega 照着画的）：关灯是银河斜穿星空、底下一颗地球（window-night.jpg）；
+// 开灯是雾白的天、深蓝的海浪、远处一只海鸥（window-day.jpg）。
+// 玻璃后面一层不受光的面，片元里用「眼睛→这一点」的方向算该看图的哪里：正对窗外是图中间，横竖各张 WIN_FOV 弧度。
+// 近景的相机都往下看，窗里看到的视线大多朝下：图的中线放在往下 WIN_MID 弧度的地方，上下张 WIN_FOV.y。
+// 星空那张地球在下面，中线高一点才看得到；海那张要露出天和海平线，中线低一点。
+const WIN_FOV = [1.9, 1.1], WIN_MID = { night: -0.24, day: -0.45 };
+let winTex = null;
+const loadTex = url => Object.assign(new THREE.TextureLoader().load(url), { colorSpace: THREE.SRGBColorSpace });
+function windowView(glass, house) {
+  winTex ??= { night: loadTex('textures/window-night.jpg'), day: loadTex('textures/window-day.jpg') };
+  const box = new THREE.Box3().setFromObject(glass), c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
+  const axis = s.x < s.z ? 'x' : 'z', N = new THREE.Vector3();
+  N[axis] = Math.sign(c[axis] - house[axis]) || 1;
+  const U = new THREE.Vector3(0, 1, 0), R = new THREE.Vector3().crossVectors(N, U);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: winTex.night }, N: { value: N }, R: { value: R }, U: { value: U }, fov: { value: new THREE.Vector2(...WIN_FOV) }, mid: { value: WIN_MID.night } },
+    vertexShader: 'varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform sampler2D map; uniform vec3 N, R, U; uniform vec2 fov; uniform float mid; varying vec3 vW;
+      void main() {
+        vec3 d = normalize(vW - cameraPosition);
+        // 朝外是看的那一面：从屋里看出去，视线和法线同向；法线算反了就整个翻过来。
+        float k = dot(d, N) < 0.0 ? -1.0 : 1.0, z = k * dot(d, N);
+        vec2 uv = vec2(0.5 + atan(k * dot(d, R), z) / fov.x, 0.5 + (atan(dot(d, U), z) - mid) / fov.y);
+        vec3 col = texture2D(map, clamp(uv, 0.002, 0.998)).rgb;
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.DoubleSide, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2,
+  });
+  const view = new THREE.Mesh(glass.geometry, mat);
+  view.name = 'WINDOW_VIEW';
+  view.visible = false;
+  glass.add(view);
+  return view;
+}
+// 窗外的景色只在近景里有：关灯是星空，开灯是海。外景和 broken 看窗户照旧；近景里玻璃淡下去，别挡着景色。
+function syncWindows(room) {
+  const inside = !!room.zoomed;
+  for (const v of room.winViews ?? []) {
+    v.visible = inside;
+    const when = room.dark === false ? 'day' : 'night';
+    v.material.uniforms.map.value = winTex[when];
+    v.material.uniforms.mid.value = WIN_MID[when];
+  }
+  const look = room.glassLook;
+  if (look) for (const m of room.glow.glass) {
+    m.material.emissive.copy(look.glow).multiplyScalar(inside ? 0.12 : 1);
+    m.userData.opacity = inside ? 0.12 : look.opacity;
+    m.material.opacity = m.userData.opacity;
+  }
 }
 
 // 电脑：0 合着，1 开着、Claude 屏，2 开着、email 屏。
@@ -506,9 +562,19 @@ export function boardShot(room, renderer, px = 1100) {
 export function show(room, names) {
   for (const [name, obj] of Object.entries(room.parts)) obj.visible = names.has(name);
   // 外景（有屋顶的时候）房子底下铺空间弯曲的网格，电脑手机一样（Qi 12/05）。
-  const site = [...names].find(n => n.startsWith('SITE_') && room.parts[n]), outside = [...names].some(n => /_ROOF$/.test(n));
+  room.site = [...names].find(n => n.startsWith('SITE_') && room.parts[n]);
+  room.roofOn = [...names].some(n => /_ROOF$/.test(n));
+  syncOutside(room);
+}
+// 网页换视图时告诉这里是不是近景：近景里窗外有景色，外景（整间外面）有网格，broken 两样都不动（Qi 12/06）。
+export function setZoomed(room, z) {
+  room.zoomed = !!z;
+  syncOutside(room);
+}
+function syncOutside(room) {
   for (const g of Object.values(room.grids ??= {})) g.visible = false;
-  if (site && outside) spaceGrid(room, site).visible = true;
+  if (room.site && room.roofOn && !room.zoomed) spaceGrid(room, room.site).visible = true;
+  syncWindows(room);
 }
 
 // 空间弯曲（Qi 12/05，照猫那张图）：一张白色网格平铺到远处，房子把它压出一个凹坑，草皮坐在坑底。越远越淡，融进星空。
@@ -544,7 +610,7 @@ function spaceGrid(room, site) {
 
 export function setFade(obj, f) {
   obj.traverse(m => {
-    if (!m.isMesh) return;
+    if (!m.isMesh || m.name === 'WINDOW_VIEW') return;
     m.material.opacity = m.userData.opacity * f;
     m.material.transparent = m.userData.transparent || f < 1;
     // 淡到一半的墙不挡后面的东西。
@@ -566,12 +632,10 @@ export function setLamp(room, lamp, fluo = 0) {
     m.material.emissiveIntensity = LAMP.bulb * b;
   }
   const glass = color.clone().multiplyScalar(LAMP.glass * b).add(new THREE.Color(FLUO.color).multiplyScalar(FLUO.glass * fluo));
-  for (const m of room.glow.glass) {
-    m.material.emissive.copy(glass);
-    m.material.emissiveIntensity = 1;
-    m.userData.opacity = 0.3 + Math.min(0.5, 0.5 * b + 0.3 * fluo);
-    m.material.opacity = m.userData.opacity;
-  }
+  for (const m of room.glow.glass) m.material.emissiveIntensity = 1;
+  room.glassLook = { glow: glass, opacity: 0.3 + Math.min(0.5, 0.5 * b + 0.3 * fluo) };
+  room.dark = !fluo;
+  syncWindows(room);
   // 屋里的 Pagu（Qi 12/02）：亮着是客人叫得醒他，暗着是叫不醒。room.paguOn 由网页照 state.guestRings 设。
   const lit = room.paguOn !== false;
   for (const m of room.glow.pagu) {
