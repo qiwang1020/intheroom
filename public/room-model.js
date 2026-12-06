@@ -586,13 +586,13 @@ function spaceGrid(room, site) {
   room.parts[site].traverse(m => { if (m.isMesh && m.visible) box.expandByObject(m); });
   const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const hx = size.x / 2, hz = size.z / 2, half = Math.max(hx, hz), top = box.max.y + half * 0.004;
-  const step = half / 3, reach = half * 3.4, R = half * 1.9, rise = half * 1.1;
+  const step = half / 3, reach = half * 2.6, R = half * 1.15, rise = half * 1.5;
   const dsq = (x, z) => {   // 离草皮方块边的距离（方块里是 0，角上圆一点）
     const ax = Math.max(0, Math.abs(x) - hx), az = Math.max(0, Math.abs(z) - hz);
     return ax * ax + az * az;
   };
   const y = (x, z) => top + rise * (1 - Math.exp(-dsq(x, z) / (R * R)));
-  const inner = half * 1.5, outer = half * 3;
+  const inner = half * 1.1, outer = half * 2.3;
   const fade = (x, z) => {
     const r = Math.hypot(x, z), t = Math.min(1, Math.max(0, (r - inner) / (outer - inner)));
     const f = 1 - t * t * (3 - 2 * t);
