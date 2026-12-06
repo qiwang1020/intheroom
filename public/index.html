@@ -377,7 +377,7 @@
   #wbook .wtitle { margin: 0; font-weight: 600; font-size: 1.3em; letter-spacing: .06em; }
   #wbook .wedit label { display: flex; flex-direction: column; gap: 4px; font-size: .75em; letter-spacing: .15em; color: var(--muted); }
   #wbook .wedit label:last-of-type { flex: 1; }
-  #wbook .wedit textarea { flex: 1; min-height: 4.5em; resize: vertical; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 252, 244, .75); color: var(--ink); font: inherit; font-size: 1.33em; letter-spacing: normal; line-height: 1.75; padding: 8px 10px; }
+  #wbook .wedit textarea { flex: 1; min-height: 3.6em; resize: vertical; border: 1px solid var(--line); border-radius: 3px; background: rgba(255, 252, 244, .75); color: var(--ink); font: inherit; font-size: 1.33em; letter-spacing: normal; line-height: 1.75; padding: 8px 10px; }
   #wbook .wedit textarea:focus { outline: 1px solid #b07a3a; }
   #wbook .wbar { display: flex; align-items: center; gap: 8px; }
   #wbook .wbar .wmsg { flex: 1; font-size: .8em; color: #9a3a17; }
@@ -679,8 +679,8 @@
 </section>
 <dialog id="sheet"></dialog>
 <dialog id="wbook" aria-label="世界书"><button class="close" aria-label="合上">×</button><div class="spread" tabindex="-1" autofocus></div>
-<form class="wedit" hidden><p class="wtitle"></p><label>描述<textarea name="desc" rows="3"></textarea></label><label>发生了什么<textarea name="what" rows="12"></textarea></label>
-<div class="wbar"><span class="wmsg" role="status"></span><button type="button" class="btn wcancel">算了</button><button class="btn wsave">存，写回 Notion</button></div><p class="wnote">只改这两栏。前后没动的字，粗体、斜体、链接都原样留着；改之前的字屋子记了一份。</p></form><div class="measure" aria-hidden="true"><section class="leaf l"></section></div></dialog>
+<form class="wedit" hidden><p class="wtitle"></p><label>引文<textarea name="quote" rows="2"></textarea></label><label>描述<textarea name="desc" rows="2"></textarea></label><label>发生了什么<textarea name="what" rows="5"></textarea></label>
+<div class="wbar"><span class="wmsg" role="status"></span><button type="button" class="btn wcancel">算了</button><button class="btn wsave">存，写回 Notion</button></div><p class="wnote">只改这三栏。引文里原来的斜体会留着，新打的字是正体。前后没动的字，粗体、斜体、链接都原样留着；改之前的字屋子记了一份。</p></form><div class="measure" aria-hidden="true"><section class="leaf l"></section></div></dialog>
 <div id="gate" hidden>
   <form id="f-key"><input name="key" type="password" placeholder="房间口令" aria-label="房间口令" autocomplete="current-password"><button class="btn">进来</button></form>
   <form id="f-name" hidden><input name="name" maxlength="20" placeholder="登记一个名字" aria-label="登记一个名字" autocomplete="nickname" required><button class="btn">进屋</button><span class="err" role="alert"></span>
@@ -1432,7 +1432,7 @@ $('#stereo-close').onclick = () => setStereo(false);
 
 // 世界书（Pagu 11/25）：书桌上那本，以前是 AGENDA。内容全在 Notion；页序和目录由服务端排好。
 // 电脑上摊开两页（封面单独在右边），窄屏一次一页；左右键、点页边、滑动都能翻。Qi 翻到哪一页记在局面里，下次从那儿打开；客人从封面翻起。
-// Qi 12/05：客人只读；Qi 在条目页角上点「改」，改「描述」和「发生了什么」，存的时候写回 Notion。
+// Qi 12/05：客人只读；Qi 在条目页角上点「改」，改「引文」「描述」「发生了什么」（引文 12/06 加），存的时候写回 Notion。
 // 书不滚：一页放不下的接到下一页（Qi 11/25）。先在一张看不见的页上量，满了就换页，长段落从句号逗号处断开；标题不留在页底。
 let world = null, sheets = [], wpage = 0, wsave = null;
 const wb = $('#wbook');
@@ -1574,6 +1574,8 @@ let wx = null;
 wb.addEventListener('pointerdown', e => { wx = e.pointerType === 'mouse' || e.target.closest('.wedit') ? null : [e.clientX, e.clientY]; });
 // Qi 改一条（12/05）：书上盖一张纸，名字、两个框。只送改了的字段，连同打开时看到的字，Notion 里这期间被改过就不写。
 const wed = () => wb.querySelector('.wedit');
+const wq = p => (p.quote ?? []).map(r => r.t).join('').replace(/\s+$/, '');
+const wwas = (p, k) => (k === 'quote' ? wq(p) : p[k] ?? '');
 function closeWedit() { wed().hidden = true; wed().dataset.key = ''; }
 function openWedit(key) {
   const p = world?.pages.find(x => x.key === key);
@@ -1581,7 +1583,7 @@ function openWedit(key) {
   const f = wed();
   f.dataset.key = key;
   f.querySelector('.wtitle').textContent = `${p.no ? `${p.no} ` : ''}${p.name}`;
-  f.desc.value = p.desc ?? ''; f.what.value = p.what ?? '';
+  f.desc.value = p.desc ?? ''; f.what.value = p.what ?? ''; f.quote.value = wq(p);
   f.querySelector('.wmsg').textContent = '';
   f.hidden = false;
   f.what.focus();
@@ -1589,12 +1591,12 @@ function openWedit(key) {
 wb.querySelector('.wedit').addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.currentTarget, key = f.dataset.key, p = world.pages.find(x => x.key === key), msg = f.querySelector('.wmsg'), btn = f.querySelector('.wsave');
-  const todo = ['desc', 'what'].filter(k => f[k].value.replace(/\s+$/, '') !== (p[k] ?? ''));
+  const todo = ['quote', 'desc', 'what'].filter(k => f[k].value.replace(/\s+$/, '') !== wwas(p, k));
   if (!todo.length) return closeWedit();
   btn.disabled = true; msg.textContent = '写回 Notion……';
   try {
     for (const field of todo) {
-      const x = (await api('worldbook/edit', { id: p.id, field, text: f[field].value, was: p[field] ?? '' })).result;
+      const x = (await api('worldbook/edit', { id: p.id, field, text: f[field].value, was: wwas(p, field) })).result;
       for (const q of world.pages) if (q.id === p.id) Object.assign(q, { desc: x.desc, what: x.what, quote: x.quote, edited: x.edited });
     }
     closeWedit();
