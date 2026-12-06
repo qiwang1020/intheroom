@@ -2,6 +2,7 @@
 // glTF 是 Y 朝上、单位米；SketchUp 里的厘米、Z 朝上已经被根节点换算过了。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 const PITCH = 3.3;
@@ -577,8 +578,8 @@ function syncOutside(room) {
   syncWindows(room);
 }
 
-// 空间弯曲（Qi 12/05，照猫那张图；12/06 第二版）：草皮那一方块就是网格的坑底，网格平平地穿过草皮（线在草皮上淡淡透出来，
-// 像草皮是从网格上长出来的），出了草皮再往上弯；坑比第一版大。线细一点、淡一点，房子周围一圈以外就渐隐掉。
+// 外景地面（Qi 12/06 第三版，照 Townscape）：网格是平的，和草皮一样高，线在草皮上淡淡透出来，房子周围一圈以外渐隐。
+// 草皮上从房子地基往草皮边一圈圈荡开水波纹，草皮上还有房子隐约的倒影。外景和 broken 都有，近景里没有。
 function spaceGrid(room, site) {
   if (room.grids[site]) return room.grids[site];
   room.root.updateMatrixWorld(true);
@@ -586,20 +587,16 @@ function spaceGrid(room, site) {
   room.parts[site].traverse(m => { if (m.isMesh && m.visible) box.expandByObject(m); });
   const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
   const hx = size.x / 2, hz = size.z / 2, half = Math.max(hx, hz), top = box.max.y + half * 0.004;
-  const step = half / 3, reach = half * 2.6, R = half * 1.15, rise = half * 1.5;
-  const dsq = (x, z) => {   // 离草皮方块边的距离（方块里是 0，角上圆一点）
-    const ax = Math.max(0, Math.abs(x) - hx), az = Math.max(0, Math.abs(z) - hz);
-    return ax * ax + az * az;
-  };
-  const y = (x, z) => top + rise * (1 - Math.exp(-dsq(x, z) / (R * R)));
+  const step = half / 3, reach = half * 2.6;
   const inner = half * 1.1, outer = half * 2.3;
   const fade = (x, z) => {
     const r = Math.hypot(x, z), t = Math.min(1, Math.max(0, (r - inner) / (outer - inner)));
     const f = 1 - t * t * (3 - 2 * t);
-    return dsq(x, z) === 0 ? f * 0.6 : f;   // 草皮上的线更淡
+    return Math.abs(x) <= hx && Math.abs(z) <= hz ? f * 0.6 : f;   // 草皮上的线更淡
   };
-  const pos = [], col = [], n = Math.round(reach / step), fine = step / 6;
-  const put = (x, z) => { pos.push(c.x + x, y(x, z), c.z + z); const f = fade(x, z); col.push(f, f, f); };
+  const pos = [], col = [], n = Math.round(reach / step);
+  const put = (x, z) => { pos.push(c.x + x, top, c.z + z); const f = fade(x, z); col.push(f, f, f); };
+  const fine = step / 2;
   for (let i = -n; i <= n; i++) {
     const a = i * step;
     for (let b = -reach; b < reach - 1e-6; b += fine) {
@@ -613,8 +610,71 @@ function spaceGrid(room, site) {
   const grid = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.32, depthWrite: false, toneMapped: false, fog: false }));
   grid.name = 'SPACE_GRID';
   grid.renderOrder = 2;   // 画在草皮之后，才能透在草皮上；墙照样挡住它
-  room.extras.add(grid);
-  return room.grids[site] = grid;
+
+  // 房子地基：这块草皮那一格（SITE_CO → C_O）的墙和地板在地面上的范围。
+  const cell = site.replace(/^SITE_C/, 'C_'), house = new THREE.Box3();
+  for (const [name, obj] of Object.entries(room.parts)) {
+    if (!new RegExp(`(^|_)${cell}_(WALL|FLOOR)`).test(name) || /BROKEN/.test(name)) continue;
+    obj.traverse(m => { if (m.isMesh) house.expandByObject(m); });
+  }
+  if (house.isEmpty()) house.setFromCenterAndSize(c, new THREE.Vector3(hx, 1, hz));
+  const fx = hx * 0.9, fz = hz * 0.9;
+  const hc = new THREE.Vector2((Math.min(house.max.x, c.x + fx) + Math.max(house.min.x, c.x - fx)) / 2 - c.x, (Math.min(house.max.z, c.z + fz) + Math.max(house.min.z, c.z - fz)) / 2 - c.z);
+  const hf = new THREE.Vector2((Math.min(house.max.x, c.x + fx) - Math.max(house.min.x, c.x - fx)) / 2, (Math.min(house.max.z, c.z + fz) - Math.max(house.min.z, c.z - fz)) / 2);
+  // 草皮面是一面淡淡的镜子（three 的 Reflector：从镜像的相机再拍一张），上面叠一圈圈往外走的水波纹，波纹把倒影轻轻晃开。
+  const water = new Reflector(new THREE.PlaneGeometry(hx * 2, hz * 2), {
+    textureWidth: 1024, textureHeight: 1024, clipBias: 0.003, multisample: 0,
+    shader: {
+      name: 'GrassWater',
+      uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
+      vertexShader: `
+        uniform mat4 textureMatrix; varying vec4 vUv; varying vec2 p;
+        void main() { p = vec2(position.x, -position.y); vUv = textureMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform sampler2D tDiffuse; uniform float t, r; uniform vec2 hc, hf, gh; varying vec4 vUv; varying vec2 p;
+        float box(vec2 q, vec2 b, float k) { vec2 d = abs(q) - b + k; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - k; }
+        void main() {
+          float dh = max(box(p - hc, hf, r), 0.0), de = max(-box(p, gh, r * 2.0), 0.0);
+          float s = dh / (dh + de + 1e-4);              // 0 在地基边，1 在草皮边
+          float w = fract(s * 2.4 - t * 0.2);            // 一圈圈往外走
+          float ring = smoothstep(0.0, 0.06, w) * (1.0 - smoothstep(0.06, 0.4, w));
+          float hug = exp(-dh / (r * 1.5));
+          float edge = smoothstep(0.0, r, de);
+          vec4 uv = vUv; uv.xy += uv.w * 0.006 * sin(w * 6.2832) * (1.0 - s);   // 波纹把倒影晃一晃
+          vec2 q = uv.xy / uv.w, e = vec2(0.0025, 0.0);   // 糊一点，倒影不该比实物还清楚
+          vec3 refl = (texture2D(tDiffuse, q) * 2.0 + texture2D(tDiffuse, q + e) + texture2D(tDiffuse, q - e) + texture2D(tDiffuse, q + e.yx) + texture2D(tDiffuse, q - e.yx)).rgb / 6.0;
+          refl = 1.0 - exp(-refl * 1.5);                  // 亮的压一压，暗的抬一点
+          vec3 col = refl * 0.3 * pow(1.0 - s, 1.2)
+                   + vec3(0.35, 0.75, 0.85) * (ring * 0.2 + hug * 0.14) * (1.0 - s);
+          gl_FragColor = vec4(col * edge, 1.0);
+        }`,
+    },
+  });
+  water.rotateX(-Math.PI / 2);
+  Object.assign(water.material.uniforms, { t: RIPPLE_TIME, hc: { value: hc }, hf: { value: hf }, gh: { value: new THREE.Vector2(hx, hz) }, r: { value: half * 0.08 } });
+  Object.assign(water.material, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  water.position.set(c.x, top + half * 0.002, c.z);
+  water.renderOrder = 3;
+  water.name = 'GRASS_WATER';
+  // 一帧只拍一次倒影（勾边那几趟渲染不再重拍），拍的时候网格先藏起来。
+  const snap = water.onBeforeRender;
+  water.onBeforeRender = (...a) => {
+    if (!room.reflDirty) return;
+    room.reflDirty = false;
+    grid.visible = false;
+    snap.apply(water, a);
+    grid.visible = true;
+  };
+  const ground = new THREE.Group();
+  ground.add(grid, water);
+  room.extras.add(ground);
+  return room.grids[site] = ground;
+}
+const RIPPLE_TIME = { value: 0 };
+// 每帧调：水波纹往外走，倒影这一帧重拍。
+export function tickOutside(room, now) {
+  RIPPLE_TIME.value = now / 1000;
+  room.reflDirty = true;
 }
 
 export function setFade(obj, f) {

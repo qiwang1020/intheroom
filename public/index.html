@@ -698,7 +698,7 @@ import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { openReader, openText } from './reader.js';
 import { startNotify, notifyRefresh } from './notify.js';
-import { loadRoom, visibleParts, dress, show, setZoomed, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, subjectCenter, FRAME, pinNotes, wallLayout, boardShot, pick, areaOf, builtCells, isRoof, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
+import { loadRoom, visibleParts, dress, show, setZoomed, tickOutside, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, subjectCenter, FRAME, pinNotes, wallLayout, boardShot, pick, areaOf, builtCells, isRoof, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1036,6 +1036,7 @@ renderer.setAnimationLoop(now => {
   if (!room) return;
   step(now);
   fadeFlash(now);
+  tickOutside(room, now);
   frame();
   composer.render();
 });
