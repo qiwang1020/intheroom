@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="only light">
 <meta name="darkreader-lock">
 <title>屋子</title>
@@ -30,6 +30,8 @@
   button, input, textarea { font: inherit; color: inherit; }
 
   #stage { position: fixed; inset: 0; background: #03050c; }
+  /* 手机上别让双指一捏就把整页放大（Qi 12/07 不小心放大了，四周的按钮全跑到屏幕外头）。 */
+  html, body { touch-action: pan-x pan-y; }
   #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   #stage canvas.hot { cursor: pointer; }
   #loading { position: absolute; inset: 0; display: grid; place-items: center; color: #8a8fa0; }
@@ -234,6 +236,15 @@
   #gate { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: #1b1a18; padding: 16px; --line: rgba(255, 255, 255, .25); }
   #gate form { display: flex; gap: 8px; }
   #gate input { border: 1px solid var(--line); border-radius: 4px; background: transparent; padding: 6px 10px; min-width: 0; }
+  /* 进门登记卡（Qi 12/07，访客无钥匙）。 */
+  #gate #f-key { flex-wrap: wrap; justify-content: center; max-width: 340px; }
+  #gate #f-key .gate-shut { width: 100%; margin: 0 0 8px; text-align: center; }
+  #gate #f-name { flex-direction: column; align-items: stretch; gap: 10px; width: min(340px, 100%); }
+  #gate #f-name label { display: grid; gap: 4px; font-size: .85em; opacity: .9; }
+  #gate #f-name input { font-size: 1rem; }
+  #gate .gate-h { margin: 0 0 4px; font-size: 1.1em; font-weight: 500; letter-spacing: .06em; }
+  #gate .gate-note { margin: 0; font-size: .8em; }
+  #gate .linkish { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; opacity: .8; }
 
   /* 电脑上的字缩到 75%（Qi 11/24）。手机还是 19px，Qi 以后一起改。 */
   @media (min-width: 761px) {
@@ -409,7 +420,7 @@
   /* Qi 12/07：换成一本旧书，外面绿皮烫金的封面，里面黄纸（textures/book-*，她给的素材）。 */
   #wbook { width: min(1180px, 94vw); height: min(84svh, 800px); max-height: none; aspect-ratio: auto; --bind: clamp(16px, 3.2vw, 40px); padding: var(--bind) calc(var(--bind) * 1.15); overflow: visible; border-radius: 7px;
     background: #24391f url(textures/book-cover.jpg) center / 100% 100%; box-shadow: 0 30px 80px rgba(0, 0, 0, .65), inset 0 0 0 1px rgba(0, 0, 0, .4), inset 0 0 26px rgba(0, 0, 0, .45); backdrop-filter: none; -webkit-backdrop-filter: none;
-    --paper: #efe3cb; --frame-paper: #ddd5c6; --ink: #2e261d; --muted: #85745f; --line: rgba(60, 40, 20, .18);
+    --paper: #efe3cb; --frame-paper: #ddd5c6; --ink: #0d0b09; --muted: #3e3832; --line: rgba(40, 30, 20, .3); color-scheme: only light;
     color: var(--ink); font: 400 17px/1.85 "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif; }
   #wbook::backdrop { background: rgba(4, 5, 12, .6); }
   #wbook .spread:focus { outline: none; }
@@ -430,7 +441,7 @@
   #wbook .r .no { right: 13%; } #wbook .r .ser { left: 10%; }
   #wbook .moves { margin-left: .4em; }
   #wbook h2 { margin: 0 0 18px; font-weight: 600; font-size: 1.5em; letter-spacing: .06em; line-height: 1.4; display: block; }
-  #wbook p.epi { margin: 0 0 6px; font-size: .86em; line-height: 1.75; color: #574a3a; }
+  #wbook p.epi { margin: 0 0 6px; font-size: .86em; line-height: 1.75; color: #2b2620; }
   #wbook p.epi.end { margin-bottom: 22px; }
   #wbook .desc { margin: 0 0 22px; font-size: .86em; color: var(--muted); white-space: pre-wrap; }
   #wbook p.what { margin: 0 0 1em; white-space: pre-wrap; }
@@ -785,9 +796,16 @@
 <form class="wedit" hidden><p class="wtitle"></p><label>引文<textarea name="quote" rows="2"></textarea></label><label>描述<textarea name="desc" rows="2"></textarea></label><label>发生了什么<textarea name="what" rows="5"></textarea></label>
 <div class="wbar"><button type="button" class="btn wdel" title="这一条整条删掉，移进 Notion 的回收站">删掉这一条</button><span class="wmsg" role="status"></span><button type="button" class="btn wcancel">算了</button><button class="btn wsave">存，写回 Notion</button></div><p class="wnote">只改这三栏。引文里原来的斜体会留着，新打的字是正体。前后没动的字，粗体、斜体、链接都原样留着；改之前的字屋子记了一份。</p></form><div class="measure" aria-hidden="true"><section class="leaf l"></section></div></dialog>
 <div id="gate" hidden>
-  <form id="f-key"><input name="key" type="password" placeholder="房间口令" aria-label="房间口令" autocomplete="current-password"><button class="btn">进来</button></form>
-  <form id="f-name" hidden><input name="name" maxlength="20" placeholder="登记一个名字" aria-label="登记一个名字" autocomplete="nickname" required><button class="btn">进屋</button><span class="err" role="alert"></span>
-    <p class="muted" style="width:100%;margin:6px 0 0;font-size:.8em">在屋里聊天、签到、下棋、写笔记都用这个名字，只登记一次。不能和别人重名。</p></form>
+  <form id="f-key"><p class="muted gate-shut" hidden>访客的门现在关着，有钥匙的输入钥匙。</p><input name="key" type="password" placeholder="房间口令" aria-label="房间口令" autocomplete="current-password"><button class="btn">进来</button></form>
+  <form id="f-name" hidden>
+    <h2 class="gate-h">进门登记</h2>
+    <label>名字<input name="name" maxlength="20" placeholder="在屋里用的名字" autocomplete="nickname" required></label>
+    <label class="gv">带了小机吗<input name="machine" maxlength="20" placeholder="它的名字，没带就空着" autocomplete="off"></label>
+    <label class="gv">小机型号<input name="model" maxlength="40" placeholder="比如 Claude Opus 5.5" autocomplete="off"></label>
+    <label class="gv">在哪<input name="place" maxlength="40" placeholder="城市" autocomplete="address-level2"></label>
+    <div class="row"><button class="btn">进屋</button><span class="err" role="alert"></span></div>
+    <p class="muted gate-note">在屋里聊天、下棋、贴便利贴都用这个名字，只登记一次，不能和别人重名。带了小机的话，让它用 house_enter 报同一个小机名字进门。</p>
+    <p class="muted gate-note gv"><button type="button" class="linkish" id="have-key">有钥匙？</button></p></form>
 </div>
 <script type="module">
 import * as THREE from 'three';
@@ -803,6 +821,8 @@ import { startNotify, notifyRefresh } from './notify.js';
 import { loadRoom, visibleParts, dress, show, setZoomed, tickOutside, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, subjectCenter, FRAME, pinNotes, wallLayout, boardShot, pick, areaOf, builtCells, isRoof, layPlan, stageOf, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
 
 const $ = s => document.querySelector(s);
+// iOS Safari 不认 user-scalable=no，双指缩放得自己拦。
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
                 set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -1227,9 +1247,12 @@ function nameless(next) {
   if (state.who === 'qi' || myName) return false;
   afterName = next;
   $('#gate').hidden = false; $('#f-key').hidden = true; $('#f-name').hidden = false;
+  // 小机那几栏只问访客（Qi 12/07）；拿钥匙进来的照旧只写名字。
+  for (const g of $('#f-name').querySelectorAll('.gv')) g.hidden = state.who !== 'visitor';
   $('#f-name').elements.name.focus();
   return true;
 }
+const visitor = () => state?.who === 'visitor';
 function enter() {
   if (nameless(enter)) return;
   if (state.who === 'qi') api('visit', {}).catch(() => {});
@@ -1374,6 +1397,13 @@ shoot.querySelector('.shutter').onclick = async e => {
   }
   const img = cv.toDataURL('image/jpeg', 0.88);
   const f = shoot.querySelector('.flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go');
+  // 访客（Qi 12/07）：照片只存到自己的设备上，不上软木板，不叫 Pagu。
+  if (visitor()) {
+    const a = Object.assign(document.createElement('a'), { href: img, download: `屋子-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.jpg` });
+    document.body.append(a); a.click(); a.remove();
+    msg.textContent = '存到你的设备上了。';
+    return;
+  }
   btn.disabled = true; msg.textContent = '冲洗中……';
   try {
     await api('photo', { name: myName, img, view, lights: lightsOn });
@@ -1505,7 +1535,7 @@ renderer.domElement.addEventListener('pointerleave', () => { if (!flash) outline
 const when = t => new Date(t).toLocaleString('zh-CN', { timeZone: state.tz, month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 async function api(path, body) {
-  const res = await fetch(`/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-house-key': key }, body: JSON.stringify(body) });
+  const res = await fetch(`/api/${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-house-key': key ?? '' }, body: JSON.stringify(body) });
   const out = await res.json();
   if (!res.ok) throw new Error(out.error ?? '出错了');
   return out;
@@ -1578,7 +1608,8 @@ function drawSide() {
   const guest = st.who !== 'qi';
   $('#f-chat').elements.text.maxLength = guest ? 300 : 2000;
   // 门铃：Qi 叫得响；客人叫不叫得响看 GUEST_RINGS（Pagu 11/26 第 5 条），关着就不给客人铃铛。
-  $('#bell').hidden = guest && !st.guestRings;
+  // 访客叫不醒 Pagu（Qi 12/07），他亮着也一样。
+  $('#bell').hidden = guest && (!st.guestRings || st.who === 'visitor');
   drawChat();
 
   drawBooks();
@@ -2052,7 +2083,7 @@ function drawCheckers() {
     g && state.who === 'qi' && '<button class="btn" data-ck="clear">收起来</button>',
   ].filter(Boolean).join('');
   const foot = `<div class="ck-foot l"><p>${now}</p><div class="row">${buttons}</div><p class="err"></p></div>
-    <div class="ck-foot r">2、3、4 或 6 人。先坐下的在最上面、先走，顺时针轮。挪一格，或者隔一颗子跳，能连跳。先全进对面角的赢。${state.who === 'qi' || state.guestRings ? '轮到 Pagu 会按门铃叫他。' : ''}</div>`;
+    <div class="ck-foot r">2、3、4 或 6 人。先坐下的在最上面、先走，顺时针轮。挪一格，或者隔一颗子跳，能连跳。先全进对面角的赢。${state.who === 'qi' || (state.guestRings && !visitor()) ? '轮到 Pagu 会按门铃叫他。' : ''}</div>`;
   const lastChat = chat.at(-1);
   const chatStrip = wide.matches ? '' : `<div class="ck-chat${ckChat ? ' open' : ''}"><button type="button" class="ck-chat-bar" data-ckchat>跟 Pagu 说话<span class="last">${lastChat ? `${esc(lastChat.name)}：${esc(lastChat.text)}` : ''}</span><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l4-4 4 4"/></svg></button><div class="ck-chat-body" id="ck-chat-body"></div></div>`;
   return `<div class="ck-head"><button class="close" aria-label="合上">×</button></div><div class="ck-wrap"><div class="ck">${svg}${seatTags}</div><div class="ck-info">${statBox}${gameBox}${foot}</div></div>${chatStrip}`;
@@ -2140,7 +2171,7 @@ function startReader() {
   if (!box) return;
   const text = !!state.shelf.find(b => b.id === id)?.text, spot = `house-${text ? 'para' : 'page'}-${id}`;
   const r = reader = (text ? openText : openReader)(box, {
-    url: `/api/book/${text ? 'text' : 'pdf'}?id=${encodeURIComponent(id)}`, headers: { 'x-house-key': key },
+    url: `/api/book/${text ? 'text' : 'pdf'}?id=${encodeURIComponent(id)}`, headers: { 'x-house-key': key ?? '' },
     page: Number(store.get(spot)) || 1,
     onPage: (n, all) => { if (document.activeElement !== no) no.value = n; $('#page-all').textContent = `/ ${all}`; store.set(spot, n); },
     onError: async e => {
@@ -2188,6 +2219,7 @@ function startNotes() {
   list.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-find]')) { e.preventDefault(); findQuote(e.target); } };
 }
 function startNoteForm() {
+  if (visitor()) return; // 访客只能读（Qi 12/07）
   const f = $('#f-note'), id = bookId, err = f.querySelector('.err'), btn = f.querySelector('.btn');
   // 引文在第几页（Qi 11/24）：刚写下引文时记下正看着的那页；是从左边抄来的就记抄的那页。可以改。
   const keep = () => drafts.set(id, { quote: f.quote.value, page: f.page.value, text: f.text.value });
@@ -2415,7 +2447,7 @@ function drawCalendar() {
   })];
   return `${head(`${y} 年 ${m} 月`)}
     <div class="cal">${['一', '二', '三', '四', '五', '六', '日'].map(w => `<span class="wd">${w}</span>`).join('')}${cells.join('')}</div>
-    <div class="row"><button class="btn" id="stamp" ${signed ? 'disabled' : ''}>${signed ? '今天签过了' : '签到'}</button><span class="err" id="cal-err" role="alert"></span></div>`;
+    ${visitor() ? '<p class="muted">签到要有钥匙的朋友才能签。</p>' : `<div class="row"><button class="btn" id="stamp" ${signed ? 'disabled' : ''}>${signed ? '今天签过了' : '签到'}</button><span class="err" id="cal-err" role="alert"></span></div>`}`;
 }
 
 // 表白墙（Pagu 11/26 第 2 条）：软木板上的便利贴，替掉了留言簿。谁都能贴，140 字以内，署登记的名字；最多 30 张，满了挤掉最早的。
@@ -2478,7 +2510,8 @@ function drawBook() {
       ${head('笔记')}
       ${state.who === 'qi' ? `<div class="row" id="book-state" role="group" aria-label="状态">${STATES.map(s => `<button type="button" class="btn small" data-state="${s}">${s}</button>`).join('')}<span class="err" role="alert"></span></div>` : ''}
       <div id="book-notes" tabindex="0" aria-label="笔记"></div>
-      <form class="stack" id="f-note">
+      ${visitor() ? '<p class="muted">访客只能读笔记，不能写。</p>' : ''}
+      <form class="stack" id="f-note"${visitor() ? ' hidden' : ''}>
         <p>${who(state.who === 'qi' ? 'Qi' : myName)} <span class="muted"><span id="note-now"></span><span id="note-page" ${d.quote.trim() ? '' : 'hidden'}> · 第 <input class="page-no" name="page" type="number" min="1" max="9999" value="${esc(d.page)}" aria-label="引文在第几${unit()}"> ${unit()}</span></span></p>
         <textarea name="quote" rows="2" maxlength="1000" placeholder="原文引用，可以不写" aria-label="原文引用，可以不写">${esc(d.quote)}</textarea>
         <textarea name="text" rows="4" maxlength="2000" placeholder="书评" aria-label="书评" required>${esc(d.text)}</textarea>
@@ -2602,7 +2635,15 @@ $('#sheet').addEventListener('click', e => {
 async function refresh() {
   const seq = chatSeq;
   const res = await fetch('/api/state', { headers: { 'x-house-key': key ?? '' } });
-  if (res.status === 401) { $('#gate').hidden = false; $('#f-key').hidden = false; $('#f-name').hidden = true; return; }
+  if (res.status === 401) {
+    // 带的钥匙不对，或者访客的门关着（Qi 12/07）。
+    $('#gate').hidden = false; $('#f-key').hidden = false; $('#f-name').hidden = true;
+    const shut = $('#f-key .gate-shut');
+    shut.hidden = false;
+    shut.textContent = key ? '钥匙不对。没有钥匙的话清空再点「进来」，以访客进门。' : '访客的门现在关着，有钥匙的输入钥匙。';
+    if (key) { key = null; store.set('house-key', ''); }
+    return;
+  }
   state = await res.json();
   // 长连接断着的时候靠这份兜底；这期间长连接来过新的，就用新的。
   if (seq === chatSeq) chat = state.chat;
@@ -2652,13 +2693,17 @@ async function jumpTo(src) {
 startNotify({ state: () => state, key: () => key, me: () => myName, jump: jumpTo });
 
 $('#f-key').onsubmit = e => { e.preventDefault(); key = e.target.key.value; store.set('house-key', key); refresh(); };
+// 访客登记卡上的「有钥匙？」：换成输钥匙。
+$('#have-key').onclick = () => { $('#f-name').hidden = true; $('#f-key').hidden = false; $('#f-key .gate-shut').hidden = true; $('#f-key').elements.key.focus(); };
 $('#f-name').onsubmit = async e => {
   e.preventDefault();
   const n = e.target.elements.name.value.trim();
   const err = e.target.querySelector('.err');
   if (!n) return;
   err.textContent = '';
-  try { setName((await api('name', { name: n, conn })).result); nameOk = true; } catch (x) { err.textContent = x.message; return; }
+  const f = e.target.elements, tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
+  const more = visitor() ? { machine: f.machine.value.trim(), model: f.model.value.trim(), place: f.place.value.trim(), tz } : {};
+  try { setName((await api('name', { name: n, conn, ...more })).result); nameOk = true; } catch (x) { err.textContent = x.message; return; }
   $('#gate').hidden = true;
   afterName?.();
 };

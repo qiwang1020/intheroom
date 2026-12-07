@@ -126,3 +126,7 @@ body.nc-on #nc-strip { opacity: 0; pointer-events: none; }
   .nc-handle { width: 80px; margin-top: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { #nc, #nc.on, .nc-card, .nc-card-wrap { transition: none; } }
+/* 访客的门（Qi 12/07），只有 Qi 看得到。 */
+#nc-door { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 18px 4px 0; padding: 10px 14px; border-radius: 16px; background: rgba(255, 255, 255, .12); font-size: 14px; }
+#nc-door[hidden] { display: none; }
+#nc-door .nc-btn { white-space: nowrap; flex: none; }

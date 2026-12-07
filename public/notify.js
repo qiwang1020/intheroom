@@ -236,7 +236,7 @@ function closePicker() { picking = false; const el = $('#nc-pick'); if (el) { de
 
 // ---------- 天气 ----------
 async function loadWeather(force = false) {
-  if (!ctx.key() || !ctx.state()) return;
+  if (!ctx.state()) return; // 访客没有钥匙也看天气（Qi 12/07）
   if (!force && wx && Date.now() - wxAt < 10 * 60e3) return;
   wxAt = Date.now();
   const mine = ctx.state().who !== 'qi' && store.get('house-nc-city', null);
@@ -411,6 +411,7 @@ export function startNotify(c) {
     <p id="nc-date"></p>
     <div id="nc-clocks"></div>
     <div id="nc-pick" hidden></div>
+    <div id="nc-door" hidden></div>
     <div class="nc-head"><h2>通知中心</h2><button type="button" id="nc-clear" aria-label="全部叉掉" title="全部叉掉">×</button></div>
     <div id="nc-list"></div>
     <button type="button" class="nc-handle" aria-label="收起通知中心"></button></div>`;
@@ -429,6 +430,21 @@ export function notifyRefresh() {
   $('#nc-strip').hidden = !st;
   if (!st) return;
   loadWeather();
+  drawDoor();
   if (open) drawList(); else drawStrip();
+}
+// 访客的门（Qi 12/07）：只有 Qi 看得到这一行。开着谁都能不带钥匙进屋登记；关上只认钥匙。
+function drawDoor() {
+  const el = $('#nc-door'), st = ctx.state();
+  if (!el) return;
+  el.hidden = st?.who !== 'qi';
+  if (el.hidden) return;
+  el.innerHTML = `<span>访客的门${st.door ? '开着' : '关着，只认钥匙'}</span><button type="button" class="nc-btn">${st.door ? '关上' : '打开'}</button>`;
+  el.querySelector('button').onclick = async e => {
+    e.currentTarget.disabled = true;
+    await fetch('/api/door', { method: 'POST', headers: { 'content-type': 'application/json', 'x-house-key': ctx.key() ?? '' }, body: JSON.stringify({ open: !st.door }) }).catch(() => {});
+    st.door = !st.door;
+    drawDoor();
+  };
 }
 export const notifyOpen = () => open;
