@@ -17,7 +17,7 @@
      按钮统一样式：底部中央长方圆角 50×24，左右是 24×24 的简单箭头，鼠标移上去铺 30% 透明的白。 */
   :root {
     --font: Helvetica, Arial, "PingFang SC", "Microsoft YaHei Light", "Microsoft YaHei UI Light", "Microsoft YaHei", sans-serif;
-    --side: max(25vw, 240px); --pull: 3mm;
+    --side: max(25vw, 240px); --shelf: min(20vw, 300px); --pull: 3mm;
     --fg: #f4efe6; --fg2: rgba(244, 239, 230, .62);
     --pagu: #f0a050; --qi: #9fbde0; --ok: #4f7f4a; --no: #b4493b;
   }
@@ -96,6 +96,23 @@
   aside[data-k=desk] [data-side=shelf] { flex: 1 1 50%; min-height: 0; overflow-y: auto; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line);
     scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; }
   aside[data-k=desk] [data-side=shelf] h1 { margin: 0; }
+  /* 电脑上书桌近景（Qi 12/07）：书架单独一栏，在聊天栏左边，能折起来；折起来只剩左边一个「书架」小签。 */
+  #shelf-col { position: fixed; top: 0; bottom: 0; right: var(--side); z-index: 3; width: var(--shelf); padding: 24px 18px 28px;
+    background: rgba(0, 0, 0, .42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-right: 1px solid rgba(255, 255, 255, .08);
+    --ink: var(--fg); --muted: var(--fg2); --line: rgba(255, 255, 255, .16); transition: transform .35s; }
+  #shelf-col .in { height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .3) transparent; }
+  #shelf-col h1 { margin: 0 0 4px; letter-spacing: .08em; }
+  #shelf-col h2 { color: var(--muted); letter-spacing: .1em; margin: 22px 0 6px; }
+  #shelf-col p { margin: 4px 0; }
+  #shelf-fold { position: absolute; top: 50%; left: -26px; width: 26px; padding: 12px 0; transform: translateY(-50%); border: 1px solid rgba(255, 255, 255, .14); border-right: 0;
+    border-radius: 8px 0 0 8px; background: rgba(0, 0, 0, .42); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: var(--fg); cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: .85em; line-height: 1.15; }
+  #shelf-fold span { display: block; text-align: center; }
+  #shelf-fold:hover { background: rgba(255, 255, 255, .16); }
+  #shelf-fold svg { flex: none; width: 12px; height: 12px; transition: transform .35s; }
+  body.shelf-folded #shelf-col { transform: translateX(100%); }
+  body.shelf-folded #shelf-fold svg { transform: rotate(180deg); }
+  body.shelf-on:not(.shelf-folded) { --side-now: calc(var(--side) + var(--shelf)); }
   .err { color: var(--no); }
   ul.log { list-style: none; margin: 0; padding: 0; }
   ul.log li { padding: 5px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -658,6 +675,7 @@
     <div id="books"></div>
   </section>
 </aside>
+<section id="shelf-col" hidden aria-label="书架"><button type="button" id="shelf-fold" aria-expanded="true" aria-label="书架"><span>书</span><span>架</span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg></button><div class="in"><h1>书架</h1></div></section>
 <div id="st-mini" hidden aria-label="正在放">
   <div class="top"><button type="button" class="art" id="mini-art" aria-label="打开音响"></button><button type="button" class="open" id="mini-open" aria-label="打开音响"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h10M3 8h10M3 11h6"/></svg></button></div>
   <p class="t" id="mini-t"></p><p class="b" id="mini-b"></p>
@@ -1274,6 +1292,14 @@ function sideKey() {
 }
 
 let sideTab = 'chat';
+let shelfFolded = localStorage.getItem('house-shelf-folded') === '1';
+$('#shelf-fold').onclick = () => {
+  shelfFolded = !shelfFolded;
+  localStorage.setItem('house-shelf-folded', shelfFolded ? '1' : '0');
+  $('#shelf-fold').setAttribute('aria-expanded', !shelfFolded);
+  drawSide();
+};
+wide.addEventListener('change', () => { if (state) drawSide(); });
 document.querySelector('.side-tabs').addEventListener('click', e => { const t = e.target.closest('[data-st]')?.dataset.st; if (t) { sideTab = t; drawSide(); } });
 function drawSide() {
   const st = state, k = sideKey();
@@ -1285,6 +1311,14 @@ function drawSide() {
   $('.side-tabs').hidden = !tabs;
   for (const b of document.querySelectorAll('.side-tabs [data-st]')) b.setAttribute('aria-selected', b.dataset.st === (tabs ? sideTab : 'chat'));
   if (k) for (const s of document.querySelectorAll('[data-side]')) s.hidden = tabs ? s.dataset.side !== sideTab : !(s.dataset.side === 'chat' || k === 'desk');
+  // 电脑上书桌近景：书单搬进聊天栏左边那一栏（Qi 12/07）；别处搬回聊天栏底下。
+  const col = k === 'desk' && wide.matches;
+  $('#shelf-col').hidden = !col;
+  document.body.classList.toggle('shelf-on', col);
+  document.body.classList.toggle('shelf-folded', col && shelfFolded);
+  if (col) $('aside [data-side=shelf]').hidden = true;
+  const books = $('#books'), home2 = col ? $('#shelf-col .in') : $('aside [data-side=shelf]');
+  if (books.parentElement !== home2) home2.append(books);
   if (!k) $('aside').classList.remove('open');
   document.body.classList.toggle('sheet-up', $('aside').classList.contains('open'));
   // 收起来的过程里标题和版式不变，免得滑出去的时候跳一下。
