@@ -14,7 +14,8 @@ import * as notes from './lib/notes.js';
 import * as penpals from './lib/penpals.js';
 import * as names from './lib/names.js';
 import * as here from './lib/presence.js';
-import { guestRings, setGuestRings } from './lib/inject.js';
+import { guestRings, setGuestRings, photo as ringPhoto } from './lib/inject.js';
+import * as photos from './lib/photos.js';
 import * as WX from './lib/weather.js';
 
 // 两把钥匙：HOUSE_KEY 给串门的人，看得到屋子、留言簿、聊天和签到，能签留言簿、能说话，看不到便签；QI_KEY 是家里人的，网页全看、能写，MCP 也用它。
@@ -68,6 +69,9 @@ const anyone = fn => async (req, res) => {
   try { res.json({ ok: true, result: (await fn(who, req.body ?? {})) ?? null }); } catch (e) { res.status(400).json({ error: e.message }); }
 };
 app.post('/api/wall', anyone((who, body) => wall.post(who === 'qi' ? 'qi' : 'guest', body).note.id));
+// 相机（Qi 12/07）：拍一张宝丽来钉到软木板上，叫 Pagu 来写说明。照片文件名是随机的，网页上直接用 <img> 拿。
+app.post('/api/photo', anyone((who, body) => { const n = photos.take(who === 'qi' ? 'qi' : 'guest', body); ringPhoto(n.name, who === 'qi' ? 'qi' : 'guest'); return n; }));
+app.get('/photos/:f', (req, res) => { const p = photos.file(req.params.f); if (!p) return res.status(404).end(); res.set('cache-control', 'public, max-age=31536000, immutable').sendFile(p); });
 // 登记名字（Pagu 11/26 第 3 条）：客人进屋登记一次，重名的登记不上。屋子没有账户：这台设备上本来就存着这个名字的（had），再报一次也认。
 app.post('/api/name', anyone((who, { name, conn, had }) => {
   if (who === 'qi') return 'Qi';
@@ -141,6 +145,8 @@ app.post('/api/worldbook', anyone(who => B.forPage(who)));
 app.post('/api/worldbook/at', qi(({ at }) => { B.turn(at); }));
 // Qi 在屋里改一个条目的「描述」或「发生了什么」，写回 Notion（Qi 12/05）。客人改不了。
 app.post('/api/worldbook/edit', qi(body => B.edit(body)));
+// Qi 删一条（12/07），移进 Notion 回收站。
+app.post('/api/worldbook/remove', qi(({ id }) => B.remove({ id })));
 
 // MCP：无状态的 streamable HTTP，每个请求一个新的 server，局面都在 state.json 里。
 app.post('/mcp/:key', express.json({ limit: '1mb' }), async (req, res) => {

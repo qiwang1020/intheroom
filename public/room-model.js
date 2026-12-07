@@ -473,7 +473,7 @@ export function wallLayout(room, notes) {
     }
     const c = Math.floor(rnd() * B.stickers.length), pin = Math.floor(rnd() * Math.max(1, B.pins.length));
     const hex = o => { let col = null; o?.traverse(m => { if (!col && m.isMesh) col = `#${m.material.color.getHexString()}`; }); return col; };
-    const out = { id: n.id, u: best.u, v: best.v, w: note.w, h: note.h, r: (rnd() - 0.5) * 14, c, pin, color: hex(B.stickers[c]) ?? '#ffe77a', pinColor: hex(B.pins[pin]) ?? '#ff8400', rect: best.rect };
+    const out = { id: n.id, u: best.u, v: best.v, w: note.w, h: note.h, r: (rnd() - 0.5) * 14, c, pin, color: hex(B.stickers[c]) ?? '#ffe77a', pinColor: hex(B.pins[pin]) ?? '#ff8400', rect: best.rect, ar: B.half.w / B.half.h };
     placed.push(out);
     return out;
   });
@@ -489,11 +489,16 @@ export function pinNotes(room, notes = []) {
   B.group.clear();
   const inv = new THREE.Matrix4().copy(B.cb.matrixWorld).invert();
   const toLocal = B.cb.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const byId = new Map(notes.map(n => [n.id, n]));
   for (const L of wallLayout(room, notes)) {
     const tmpl = B.stickers[L.c], tb = new THREE.Box3().setFromObject(tmpl), tcw = tb.getCenter(new THREE.Vector3());
+    const ph = byId.get(L.id)?.photo;
+
     const at = B.toWorld(L.u, L.v, tcw.clone().sub(B.fc).dot(B.normal));
     const turn = new THREE.Quaternion().setFromAxisAngle(B.normal, THREE.MathUtils.degToRad(-L.r));
-    const note = tmpl.clone(); note.visible = true;
+    if (ph) B.group.add(polaroid(B, L, ph.src, inv, toLocal));
+    const note = ph ? null : tmpl.clone(); if (note) {
+    note.visible = true;
     // 世界里：绕板面的法线转，再挪到 at。换回软木板自己的坐标系。
     const wq = turn.clone().multiply(tmpl.getWorldQuaternion(new THREE.Quaternion()));
     const wo = tmpl.getWorldPosition(new THREE.Vector3()).sub(tcw).applyQuaternion(turn).add(at);
@@ -501,6 +506,7 @@ export function pinNotes(room, notes = []) {
     note.position.copy(wo.applyMatrix4(inv));
     note.scale.copy(tmpl.scale);
     B.group.add(note);
+    }
     const ptm = B.pins[L.pin];
     if (ptm) {
       const pb = new THREE.Box3().setFromObject(ptm), pc = pb.getCenter(new THREE.Vector3());
@@ -513,6 +519,27 @@ export function pinNotes(room, notes = []) {
       B.group.add(pin);
     }
   }
+}
+// 宝丽来（Qi 12/07）：白边相纸，上面贴着照片，比便利贴大一点，一样歪着钉。
+const photoTex = new Map();
+function polaroid(B, L, src, inv, toLocal) {
+  const w = L.w * 2 * B.half.w * 1.45, h = w * 1.2, side = w * 0.86;
+  const g = new THREE.Group();
+  const paper = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ color: 0xf6f3ec, roughness: 0.9 }));
+  if (!photoTex.has(src)) { const t = new THREE.TextureLoader().load(src); t.colorSpace = THREE.SRGBColorSpace; photoTex.set(src, t); }
+  const pic = new THREE.Mesh(new THREE.PlaneGeometry(side, side), new THREE.MeshStandardMaterial({ map: photoTex.get(src), roughness: 0.6 }));
+  pic.position.set(0, (h - side) / 2 - (w - side) / 2, 0.0004);
+  g.add(paper, pic);
+  // 板面的右、上、法线当坐标轴，再绕法线转 L.r 度，挪到落点，换回软木板自己的坐标系。
+  const basis = new THREE.Matrix4().makeBasis(B.right.clone().normalize(), B.up.clone().normalize(), B.normal.clone().normalize());
+  const turn = new THREE.Quaternion().setFromAxisAngle(B.normal, THREE.MathUtils.degToRad(-L.r));
+  const wq = turn.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(basis));
+  const at = B.toWorld(L.u, L.v, B.lift + 0.002);
+  g.quaternion.copy(toLocal).multiply(wq);
+  g.position.copy(at.applyMatrix4(inv));
+  const s = new THREE.Vector3(); B.cb.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), s);
+  g.scale.set(1 / s.x, 1 / s.y, 1 / s.z);
+  return g;
 }
 // 弹窗里的平面软木板：照模型里板子的样子正对着拍一张（不带便利贴，便利贴网页上画）。拍一次留着。
 export function boardShot(room, renderer, px = 1100) {
