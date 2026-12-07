@@ -384,6 +384,11 @@ function wirePanel(nc) {
     // 电脑上点两边空的地方也收起来。
     if (e.target === nc) setOpen(false);
   });
+  // 电脑上侧栏不盖满屏：点侧栏外面（屋子、别的按钮）也收起来。
+  document.addEventListener('pointerdown', e => {
+    if (!open || innerWidth <= 760 || e.target.closest('#nc, #nc-strip, dialog')) return;
+    setOpen(false);
+  }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && open && !document.querySelector('dialog[open]')) { if (picking) { closePicker(); } else setOpen(false); } });
   $('#nc-clear').addEventListener('click', () => {
     // 跟 iPhone 一样：先点一下变成「清除」，再点才清。

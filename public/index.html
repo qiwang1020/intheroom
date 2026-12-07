@@ -44,6 +44,11 @@
   .pill.arrow svg { width: 24px; height: 24px; display: block; }
   .pill.arrow:hover { background: none; opacity: .65; }
   .pill .ic { display: none; }
+  /* 「播放」「开灯」「返回」电脑上也换成图标（Qi 12/07，跟手机一样）：和左右箭头一样大、没框。「进屋」「出门」还是字。 */
+  .pill.ico { width: 24px; min-width: 0; padding: 0; border: 0; box-shadow: none; background: none; filter: drop-shadow(0 0 3px rgba(0, 0, 0, .6)); }
+  .pill.ico .t { display: none; }
+  .pill.ico .ic { display: block; width: 24px; height: 24px; }
+  .pill.ico:hover { background: none; opacity: .65; }
   #main { left: calc((100% - var(--side-now)) / 2); transform: translateX(-50%); }
   #prev { left: 16px; }
   #next { right: calc(var(--side-now) + 16px); }
@@ -176,6 +181,8 @@
       border: 1px solid var(--frame, var(--line)); border-radius: 4.5px; box-shadow: none; font-size: 1em; line-height: 1; white-space: nowrap; }
     .pill { --frame: rgba(255, 255, 255, .16); }
     .pill.arrow { bottom: max(17px, env(safe-area-inset-bottom)); }
+    .pill.ico { width: 24px; height: 24px; min-width: 0; padding: 0; border: 0; }
+    #main.ico { bottom: max(17px, env(safe-area-inset-bottom)); }
     .tag { border-radius: 4.5px; }
     #gate form { align-items: center; }
     #sheet[data-k=book] { padding: 0; overflow: hidden; }
@@ -1056,7 +1063,7 @@ async function initScene() {
 // 底部中间一个按钮（Qi 11/09）：外面「进屋」，整间「出门」，近景「返回」。近景左右两个箭头走到相邻的近景。
 const RING = ['coffee', 'desk', 'stereo'];
 const NAMES = { coffee: '咖啡桌', desk: '书桌', stereo: '日历·音响' };
-// 手机上「播放」「开灯」「返回」显示成图标（Qi 12/05），字留着给电脑和读屏。
+// 「播放」「开灯」「返回」显示成图标（手机 Qi 12/05，电脑 12/07），字留给读屏。
 const ICONS = {
   返回: '<path d="M12 4v16M6 14l6 6 6-6"/>',
   开灯: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
@@ -1073,6 +1080,8 @@ function label(el, text) {
 }
 function drawStage() {
   if (room) setZoomed(room, isZoom(view));
+  // 歌单是屋里的音响放的：人在门外（外景）不放，出门就停（Qi 12/07）。
+  if (view === 'intero' && playing) player?.pauseVideo();
   $('#main').hidden = false;
   label($('#main'), view === 'intero' ? '进屋' : view === 'broken' ? '出门' : '返回');
   const ring = RING.includes(view);
@@ -1389,10 +1398,10 @@ function drawSongs() {
   const play = $('#stereo-keys [data-key=play]');
   play.classList.toggle('playing', playing);
   play.setAttribute('aria-label', playing ? '暂停' : '播放');
-  // 放过歌、音响收着、人在屋里：顶上的「播放」换成方形小播放器。
+  // 放过歌、音响收着、人在屋里：显示方形小播放器。
   const mini = !!now && !stereoOn && view !== 'intero';
   $('#st-mini').hidden = !mini;
-  $('#music').hidden = !list.length || mini;
+  $('#music').hidden = true;   // 顶上的「播放」不要了（Qi 12/07），电脑手机都是：屋里用音响或方形小播放器。
   $('#mini-t').textContent = now?.title ?? '';
   $('#mini-b').textContent = now ? `${now.by} 点的` : '';
   $('#mini-art').style.backgroundImage = now ? `url(${art(now)})` : '';
