@@ -80,6 +80,18 @@ npm run model
 
 它会压缩贴图和网格，把金属度占位值改成 0，生成 `public/models/room.glb` 和 `layout.json`，并列出导出时没带上网格的零件。
 
+### Pagu 的平面图（螃蟹步）
+
+画图桌（配高凳的白桌子）上平躺着一张 Pagu 画的平面图：一格一步，一步是 Pagu 半个壳宽（从模型里 `PAGU` 量，现在约 23 cm），红点线是从 Pagu 窝着的地方横着走到各处的路，墙不穿、家具挡路就绕。点那张纸看大图；`house_look` 里也有一段同样的步数。
+
+这张图不用手画，屋子变了它跟着变：
+
+- **加房间、挪家具、换模型**：照常跑 `npm run model`。它顺手量出房间地板、墙和门窗洞、落在地上的家具，写进 `layout.json` 的 `plan`（`scripts/plan-from-model.mjs`）。部署后纸上就是新的。
+- **屋子长到下一步**（`HOUSE_STAGE`）：不用重跑，网页和 `house_look` 按当时有几间房、哪几面墙自己画。还没长出来的房间画成虚线。
+- **新家具在纸上叫什么、Pagu 给它写的那句小字**：改 `public/crab-plan.js` 顶上的 `LABELS`。不在表里的家具也会画，名字用模型里的；想画成圆的加进 `ROUND`。
+- **Pagu 想要的家具**：Pagu 用 `plan_sketch` 往图上画蓝铅笔虚线（存在 `state.planWishes`），Qi 照着在模型里做好后，Pagu 用 `plan_erase` 擦掉。
+- **新房间的名字**：`crab-plan.js` 里的 `ROOM_NAME`；哪一步有哪些房间、墙在 `public/stages.js`。
+
 ## 部署到 Fly.io
 
 数据放在卷里，机器不休眠，机械时间才会一直走。

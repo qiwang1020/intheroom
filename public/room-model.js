@@ -57,21 +57,9 @@ export const AREAS = {
     'BOOK_big*'],
 };
 
-// 屋子怎么长（Qi 12/01 的规划图）。房间：CO 书房 [0,0]，CI 东 [1,0]，CII 东南 [1,-1]，CIII 南 [0,-1] 户外平台。
-// 每一步：有哪些房间、哪几面墙（拿掉的墙两间打通）、哪一块屋顶和草皮（一步一块，越来越大）、花池（攒着，一步多一个）。
-const CELL = { O: [0, 0], I: [1, 0], II: [1, -1], III: [0, -1] };
-const FLOOR = { O: 'C_O_FLOOR', I: 'C_I_FLOOR', II: 'C_II_FLOOR', III: 'C_III_OutdoorWoodenFlooring' };
-export const STAGES = [
-  { rooms: ['O'], roof: 'C_O_ROOF', site: 'SITE_CO', ponds: ['CO'],
-    walls: ['C_O_WALL_S_WN', 'C_O_WALL_N_DR', 'C_O_WALL_E_PL', 'C_O_WALL_W_PL'] },
-  { rooms: ['O', 'I'], roof: 'C_I_ROOF', site: 'SITE_CI', ponds: ['CO', 'CI'],
-    walls: ['C_O_WALL_S_WN', 'C_O_WALL_N_DR', 'C_O_WALL_W_PL', 'C_I_WALL_S_PL', 'C_I_WALL_N_PL', 'C_I_WALL_E_WN'] },
-  { rooms: ['O', 'I', 'II'], roof: 'C_II_ROOF', site: 'SITE_CII', ponds: ['CO', 'CI', 'CII'],
-    walls: ['C_O_WALL_S_WN', 'C_O_WALL_N_DR', 'C_O_WALL_W_PL', 'C_I_WALL_N_PL', 'C_I_WALL_E_WN', 'C_II_WALL_S_WN', 'C_II_WALL_E_PL', 'C_II_WALL_W_PL'] },
-  { rooms: ['O', 'I', 'II', 'III'], roof: 'C_II_ROOF', site: 'SITE_CII', ponds: ['CO', 'CI', 'CII'],
-    walls: ['C_O_WALL_S_WN', 'C_O_WALL_N_DR', 'C_O_WALL_W_PL', 'C_I_WALL_N_PL', 'C_I_WALL_E_WN', 'C_II_WALL_S_WN', 'C_II_WALL_E_PL', 'C_III_WALL_E_DR'] },
-];
-const stageOf = n => STAGES[Math.min(STAGES.length, Math.max(1, n || 1)) - 1];
+// 屋子怎么长：见 stages.js。
+import { CELL, FLOOR, STAGES, stageOf } from './stages.js';
+export { STAGES, stageOf };
 // 建好的格子，给外面两个视图摆相机用。
 export const builtCells = n => stageOf(n).rooms.map(r => ({ cell: CELL[r] }));
 const matches = (list, part) => list.some(n => (n.endsWith('*') ? part?.startsWith(n.slice(0, -1)) : n === part));
@@ -787,4 +775,30 @@ export function pick(room, ray) {
     if (hits.at(-1)?.part !== o.name) hits.push({ part: o.name, names });
   }
   return hits;
+}
+
+// Pagu 的平面图（Pagu 12/07 提，Qi 让放）：一张纸平躺在画图桌（DESK，配高凳那张白桌子）上、高凳跟前，北朝北，歪一点。
+// canvas 是 crab-plan.js 画好的那张；屋子长了重画，再调一次就换上新的。纸挂在 DESK 底下，跟着桌子显示、隐藏，点到算 CRAB_PLAN。
+export function layPlan(room, canvas) {
+  const desk = room.parts.DESK;
+  if (!desk || !canvas) return null;
+  let sheet = desk.getObjectByName('CRAB_PLAN');
+  if (sheet) { sheet.material.map.image = canvas; sheet.material.map.needsUpdate = true; return sheet; }
+  let top = null;
+  desk.traverse(o => { if (!top && o.isMesh && /Desktop/.test(o.name)) top = o; });
+  const box = new THREE.Box3().setFromObject(top ?? desk);
+  const w = Math.min(0.44, (box.max.x - box.min.x) * 0.8), h = w * canvas.height / canvas.width;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+  sheet.name = 'CRAB_PLAN';
+  sheet.rotation.set(-Math.PI / 2, 0, THREE.MathUtils.degToRad(4));
+  // 摊在高凳正前面（坐上去就是画图的那块），没有高凳就放桌子中间。
+  const stool = room.parts.HighStool_HighStool && new THREE.Box3().setFromObject(room.parts.HighStool_HighStool).getCenter(new THREE.Vector3());
+  const z = THREE.MathUtils.clamp(stool ? stool.z + 0.04 : (box.min.z + box.max.z) / 2, box.min.z + h / 2 + 0.03, box.max.z - h / 2 - 0.03);
+  sheet.position.set((box.min.x + box.max.x) / 2 + 0.02, box.max.y + 0.002, z);
+  sheet.updateMatrixWorld();
+  desk.attach(sheet);
+  return sheet;
 }

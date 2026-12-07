@@ -579,6 +579,12 @@
   .stamp.who-Qi { color: #3d6290; } .stamp.who-Pagu { color: #b5651d; }
   /* 表白墙（Qi 12/05）：弹窗就是模型里那块软木板的平面版，照着模型正面拍的。便利贴有几张钉几张，位置和模型里一样，随机散着；
      点一张，放大到中间读字。电脑和手机一个样。 */
+  /* Pagu 的平面图（12/07）：一张纸，点画图桌上那张打开。 */
+  #sheet[data-k=plan] { width: min(94vw, 1100px, calc((90svh - 70px) * 4 / 3)); max-height: none; padding: 10px 12px 12px; background: #f2ead8; color: #2a2622; }
+  #sheet[data-k=plan] h2 { margin: 0 0 6px; }
+  #sheet[data-k=plan] .close { color: #2a2622; }
+  #sheet[data-k=plan] svg { display: block; width: 100%; height: auto; }
+  #sheet[data-k=plan]::backdrop { background: rgba(4, 5, 12, .62); }
   #sheet[data-k=wall] { width: min(92vw, calc((88svh - 56px) * var(--ar, 1))); aspect-ratio: auto; max-height: none; overflow: visible; padding: 0;
     background: none; backdrop-filter: none; -webkit-backdrop-filter: none; color: #2f2418; }
   #sheet[data-k=wall]::backdrop { background: rgba(4, 5, 12, .62); }
@@ -792,8 +798,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { OutlinePass } from 'three/addons/postprocessing/OutlinePass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { openReader, openText } from './reader.js';
+import { crabPlanSvg } from './crab-plan.js';
 import { startNotify, notifyRefresh } from './notify.js';
-import { loadRoom, visibleParts, dress, show, setZoomed, tickOutside, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, subjectCenter, FRAME, pinNotes, wallLayout, boardShot, pick, areaOf, builtCells, isRoof, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
+import { loadRoom, visibleParts, dress, show, setZoomed, tickOutside, setFade, setLamp, setScreen, colorBooks, cameraPose, fitFov, subjectCenter, FRAME, pinNotes, wallLayout, boardShot, pick, areaOf, builtCells, isRoof, layPlan, stageOf, VIEWS, AREAS, PORTRAIT_ZOOM_FOV } from './room-model.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1137,6 +1144,26 @@ renderer.setAnimationLoop(now => {
   composer.render();
 });
 
+// Pagu 的平面图（Pagu 12/07 提，Qi 让放）：layout.json 的 plan 是模型里量的，crab-plan.js 照着画。
+// 屋子长到第几步变了、Pagu 用铅笔添了东西（plan_sketch），就重画一张，换到画图桌上那张纸上。
+let planKey = null;
+const planSvg = () => crabPlanSvg(room.layout.plan, stageOf(state.stage), state.planWishes ?? []);
+function drawPlanSheet() {
+  const k = JSON.stringify([state.stage, state.planWishes ?? []]);
+  if (!room?.layout.plan || planKey === k) return;
+  planKey = k;
+  const img = new Image(), url = URL.createObjectURL(new Blob([planSvg()], { type: 'image/svg+xml' }));
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = img.width * 1.5; c.height = img.height * 1.5;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    layPlan(room, c);
+    if (!moving) show(room, wanted());
+  };
+  img.src = url;
+}
+const drawPlan = () => `${head('Pagu 的平面图 · 用螃蟹步量的')}${planSvg()}`;
+
 async function initScene() {
   room = await loadRoom('models/room.glb', 'models/layout.json');
   scene.add(room.root, room.extras);
@@ -1381,6 +1408,8 @@ function targets() {
       ...(drawerOpen && qi ? [T(['SITCKER_MARKED', 'SITCKER_BLANK'], ['SITCKER_MARKED', 'SITCKER_BLANK'], { act: 'notes' }, true)] : []),
       // 世界书（Pagu 11/25）：桌上那本，模型里还叫 AGENDA。Qi 12/05：客人也能翻，只读。
       T(['AGENDA'], ['AGENDA'], { act: 'worldbook' }),
+      // Pagu 的平面图：画图桌上那张纸（12/07）。
+      T(['CRAB_PLAN'], ['CRAB_PLAN'], { act: 'plan' }),
       T(['PAGU'], ['PAGU'], { act: 'crab' }),
       // 高凳（Qi 12/07）：点一下，Qi 的纸人趴到画图桌上；再点收起来。
       T(['HighStool_HighStool'], ['HighStool_HighStool'], { act: 'cutout' }),
@@ -1396,6 +1425,7 @@ function targets() {
   // 软木板（Qi 12/01）：点日历是签到（Pagu 11/26 第 3 条）；点板子别的地方（板、框、钉着的明信片、便利贴、宝丽来）是表白墙。日历排在前面，点到日历上的图钉也算日历。
   if (view === 'stereo') return [
     T(['Calendar'], ['Calendar'], { act: 'calendar' }),
+    T(['CRAB_PLAN'], ['CRAB_PLAN'], { act: 'plan' }),
     T(['STEREO'], ['STEREO'], { act: 'stereo' }),
     T(['Cork_Message_Board'], ['Cork_Message_Board'], { act: 'wall' }),
     T(['HighStool_HighStool'], ['HighStool_HighStool'], { act: 'cutout' }),
@@ -2507,6 +2537,7 @@ function drawSheet() {
     : sheet === 'wall' ? drawWall() : sheet === 'calendar' ? drawCalendar()
     : sheet === 'book' ? drawBook()
     : sheet === 'checkers' ? drawCheckers()
+    : sheet === 'plan' ? drawPlan()
     : drawPenpals();
   el.querySelectorAll('.close').forEach(c => c.onclick = () => el.close());
   if (sheet === 'book') { bookPane(bkPane); el.querySelector('.bk-tabs').onclick = e => { const t = e.target.closest('[data-bt]')?.dataset.bt; if (t) bookPane(t); }; }
@@ -2588,6 +2619,7 @@ async function refresh() {
   notifyRefresh();
   if (!room) await initScene();
   spots = colorBooks(room, state.shelf);
+  drawPlanSheet();
   placeRoomLights();
   setSky();
   room.paguOn = !!state.guestRings;

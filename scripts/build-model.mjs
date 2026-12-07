@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import sharp from 'sharp';
+import { planOf } from './plan-from-model.mjs';
 
 const SRC = 'art/room.glb', OUT = 'public/models/room.glb', LAYOUT = 'public/models/layout.json';
 const TMP = ['_a', '_b', '_c'].map(n => `public/models/${n}.glb`);
@@ -53,6 +54,8 @@ const layout = {
     .map(n => [n.getName(), { eye: n.getTranslation().map(v => +v.toFixed(2)), rotation: n.getRotation().map(v => +v.toFixed(5)) }])),
   // 导出时 tag 没点亮的零件只剩空节点（墙、屋顶、地板、草皮、花池，Qi 12/01 的命名），代码不能拿它们去换墙。
   empty: parts.filter(n => /WALL_|_ROOF$|_FLOOR$|^SITE_|^FlowerPond__/.test(n.getName()) && !hasMesh(n)).map(n => n.getName()),
+  // Pagu 的平面图（12/07）：房间、墙上的门窗、落在地上的家具，厘米。画图桌上那张纸和 house_look 都照这份画。
+  plan: planOf(parts),
 };
 fs.writeFileSync(LAYOUT, JSON.stringify(layout, null, 2) + '\n');
 
@@ -66,5 +69,6 @@ for (const f of TMP) fs.rmSync(f);
 const mb = f => (fs.statSync(f).size / 1e6).toFixed(1);
 console.log(`${SRC} ${mb(SRC)} MB → ${OUT} ${mb(OUT)} MB`);
 console.log(`顶层 ${parts.length} 个，相机 ${Object.keys(layout.cameras).length} 个，带世界书编号的 ${renamed} 个，金属度占位值改了 ${placeholders} 种`);
+console.log(`平面图：${Object.keys(layout.plan.rooms).length} 间房，${Object.keys(layout.plan.things).length} 件落地的家具，1 步 = ${layout.plan.step} cm`);
 if (layout.empty.length) console.log(`⚠ 没有网格的零件：${layout.empty.join(' ')}`);
 if (badNormals.length) console.log(`⚠ 法线贴图槽里放的不是法线贴图，已摘掉：${badNormals.join(' ')}`);
